@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+*.zip
+playwright-report/
+test-results/
+supabase/.temp/
+supabase/.branches/
+.npm-cache/
+.npm-lock-cache/

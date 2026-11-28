@@ -1,0 +1,1 @@
+-- Real schedules are published by residence administrators. Test data is transaction-scoped in supabase/tests.

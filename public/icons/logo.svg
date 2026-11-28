@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="جماعة">
+  <rect width="100" height="100" rx="24" fill="#145c43"/>
+  <path d="M23 40c0-11 12-19 27-27 15 8 27 16 27 27" fill="none" stroke="#d8bb83" stroke-width="3.5" stroke-linecap="round"/>
+  <g fill="#f7f8f4">
+    <circle cx="50" cy="42" r="6"/>
+    <circle cx="28" cy="55" r="5"/>
+    <circle cx="72" cy="55" r="5"/>
+    <path d="M39 63a11 11 0 0 1 22 0v16H39zm-20 8a9 9 0 0 1 18 0v8H19zm44 0a9 9 0 0 1 18 0v8H63z"/>
+  </g>
+  <path d="M20 86h60" stroke="#d8bb83" stroke-width="3.5" stroke-linecap="round"/>
+</svg>
