@@ -201,7 +201,6 @@ create function private.invalidate(r uuid, kind text default 'coordination')
 returns void language sql security definer set search_path = pg_catalog, private as $$
   select realtime.send('{}'::jsonb, kind, 'residence:' || r::text, true);
 $$;
-alter table realtime.messages enable row level security;
 create function public.jamaa_can_receive(topic text)
 returns boolean language sql stable security definer set search_path = pg_catalog, private as $$
   select private.session_live() and exists(select 1 from private.memberships m where m.user_id=auth.uid()

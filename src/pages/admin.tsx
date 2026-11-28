@@ -200,8 +200,9 @@ export function AuditPage() {
     <div className="actions"><Button variant="outline" disabled={!pages.length} onClick={() => setPages(pages.slice(0,-1))}>الأحدث</Button>
       <Button variant="outline" disabled={query.data?.length !== 30} onClick={() => setPages([...pages, query.data!.at(-1)!.id])}>الأقدم</Button></div></div>
 }
-type Analytics = { scheduled: number; completed: number; cancelled: number; expired: number; unclosed: number; reported: number | null; new_accounts: number }
-const analyticsLabels: Record<keyof Analytics, string> = { scheduled: 'الجماعات المبرمجة', completed: 'الجماعات المنتهية',
+type Analytics = { scheduled: number; completed: number; cancelled: number; expired: number; unclosed: number; reported: number | null;
+  new_accounts: number; participation: { day: string; reported: number }[] }
+const analyticsLabels: Record<Exclude<keyof Analytics, 'participation'>, string> = { scheduled: 'الجماعات المبرمجة', completed: 'الجماعات المنتهية',
   cancelled: 'الجماعات الملغاة', expired: 'الجماعات غير المؤكدة', unclosed: 'جماعات دون تأكيد الانتهاء',
   reported: 'مجموع الوصول المصرح به للفئات المعروضة', new_accounts: 'حسابات جديدة' }
 export function AnalyticsPage() {
@@ -210,6 +211,8 @@ export function AnalyticsPage() {
   const [from, setFrom] = useState(week)
   const [to, setTo] = useState(moveDay(week, 6))
   const query = useResidenceQuery<Analytics>('jamaa_analytics', { first_day: from, last_day: to })
+  const participation = query.data?.participation ?? []
+  const largest = Math.max(1, ...participation.map(d => d.reported))
   return <div className="stack"><Heading title="إحصاءات المصلى" sub="أعداد مجمعة من تأكيدات الطلاب. تُحجب أعداد الوصول للجماعات ذات العدد الأقل من ثلاثة." />
     <div className="surface form-card"><div className="actions">{[
       ['اليوم', today, today], ['هذا الأسبوع', week, moveDay(week,6)], ['الأسبوع السابق', moveDay(week,-7), moveDay(week,-1)],
@@ -217,7 +220,16 @@ export function AnalyticsPage() {
     <div className="two-columns"><Field label="من تاريخ"><input type="date" value={from} onChange={e => { if (e.target.value) setFrom(e.target.value) }} /></Field>
       <Field label="إلى تاريخ"><input type="date" value={to} onChange={e => { if (e.target.value) setTo(e.target.value) }} /></Field></div></div>
     {query.isPending && <Loading />}{query.isError && <Failure error={query.error} retry={() => void query.refetch()} />}
-    {query.data && <Stats stats={Object.entries(analyticsLabels).map(([key, label]) => [label, query.data![key as keyof Analytics]])} />}
+    {query.data && <>
+      <Stats stats={Object.entries(analyticsLabels).map(([key, label]) => [label, query.data![key as keyof typeof analyticsLabels]])} />
+      <section className="surface form-card"><h2>تأكيدات الوصول حسب اليوم</h2>
+        {participation.length ? <ul className="participation-list">{participation.map(d => <li key={d.day}>
+          <span>{dateLabel(d.day)}</span><span className="participation-bar" aria-hidden="true">
+            <span style={{ width: (100 * d.reported / largest) + '%' }} />
+          </span><strong>{d.reported}</strong>
+        </li>)}</ul> : <p className="subtle">لا توجد أعداد وصول قابلة للعرض في هذا النطاق.</p>}
+      </section>
+    </>}
   </div>
 }
 export function NotificationsAdmin() {

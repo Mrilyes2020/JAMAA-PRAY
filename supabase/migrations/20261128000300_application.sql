@@ -172,6 +172,10 @@ begin
     'cancelled',count(*) filter(where state='CANCELLED'),'expired',count(*) filter(where state='EXPIRED'
       or (state in ('SCHEDULED','GATHERING') and at+make_interval(mins=>c.grace)<=now())),
     'unclosed',count(*) filter(where state='UNCLOSED' or (state='STARTED' and started_at+interval '4 hours'<=now())),
+    'participation',(select coalesce(jsonb_agg(jsonb_build_object('day',d.prayer_date,'reported',d.reported)
+      order by d.prayer_date),'[]') from (
+      select s.prayer_date,sum(s.recorded_present) as reported from private.sessions s where s.residence_id=r
+      and s.prayer_date between first_day and last_day and s.recorded_present is not null group by s.prayer_date) d),
     'reported',sum(recorded_present), 'new_accounts',(select count(*) from private.memberships m where m.residence_id=r
       and (m.created_at at time zone 'Africa/Algiers')::date between first_day and last_day))
     from private.sessions p join private.residences c on c.id=p.residence_id where p.residence_id=r and p.state<>'DRAFT'

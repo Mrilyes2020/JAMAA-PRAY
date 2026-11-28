@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.91.1'
-import { z } from 'npm:zod@4.3.6'
+import { z } from 'npm:zod@4.6.7'
 
 const url = Deno.env.get('SUPABASE_URL')!
 const publicKey = Deno.env.get('JAMAA_PUBLISHABLE_KEY') || Deno.env.get('SUPABASE_ANON_KEY')!

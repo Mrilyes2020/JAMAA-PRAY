@@ -6,7 +6,7 @@ import { useMembership, useProfile, useSession } from '../app/session'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
 import { supabase, type Announcement, type Inbox } from '../lib/backend'
 import { attendanceNames, availableActions, countdown, dateKey, dateLabel, firstOfWeek, isLive, moveDay, nextPrayer,
-  opensAt, prayerNames, prayers, stateNames, timeLabel, type Attendance, type PrayerSession, type Rules } from '../lib/prayers'
+  opensAt, prayerNames, prayers, stateNames, timeLabel, type PrayerSession, type Rules } from '../lib/prayers'
 import { Field, PasswordField } from './auth'
 import { PushPreferences, stopDevicePush } from '../features/notifications/push'
 
