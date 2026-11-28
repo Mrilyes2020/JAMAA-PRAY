@@ -8,8 +8,13 @@
    git archive --format=zip --prefix=JAMAA-PRAY/ -o JAMAA-PRAY.zip HEAD
    ```
 
-2. في Lovable استخدم **Upload code** واختر ZIP. تستورد هذه العملية نسخة من الكود إلى مشروع جديد. الربط عبر Git sync ينشئ مستودعًا جديدًا عند تفعيله لاحقًا. [وثائق Lovable](https://docs.lovable.dev/integrations/github#can-i-import-an-existing-github-repo-into-lovable)
-3. اربط المشروع بمشروع Supabase واحد تملكه. إذا ظهر Backend تلقائي أثناء الاستيراد، تأكد من أن متغيرات التطبيق وCLI ودوال Edge تشير كلها إلى مشروع Supabase نفسه قبل نقل أي بيانات. [ربط Supabase](https://docs.lovable.dev/integrations/supabase)
+2. في لوحة Lovable اختر **Import project to Lovable → Upload code** ثم اختر ZIP. الربط عبر Git sync ينشئ مستودعًا جديدًا عند تفعيله لاحقًا. [استيراد الكود](https://docs.lovable.dev/features/projects/import-project) · [Git sync](https://docs.lovable.dev/integrations/github#can-i-import-an-existing-github-repo-into-lovable)
+3. وفق وثائق Lovable، قد تعيد عملية الاستيراد بناء تطبيق Vite في TanStack Start وتستبدل المصادقة تلقائيًا. أعطِ Lovable ملف `LOVABLE_IMPORT_PROMPT.md` مع الاستيراد أو في محادثة المشروع، واطلب الإبقاء على Supabase الخارجي ومحول اسم المستخدم. احتفظ بالكود الأصلي كمرجع عند مراجعة التغييرات. [خطوات الاستيراد الداخلية](https://docs.lovable.dev/features/projects/import-project#what-lovable-does-during-an-import)
+4. اربط مشروع Supabase واحدًا تملكه، أو عيّن عنوانه ومفتاحه العام في إعدادات مشروع الواجهة. تأكد أن الواجهة وCLI ودوال Edge تشير كلها إلى مشروع Supabase نفسه. عند تعذر إبقاء مصادقة JAMAA أو استعادة عملياتها في مشروع Lovable، يبقى نشر بناء Vite المستقل متاحًا على استضافة SPA مع Supabase نفسه. [ربط Supabase](https://docs.lovable.dev/integrations/supabase)
+
+### التأكد من البناء بعد الاستيراد
+
+إذا استمر Lovable في استخدام Vite، استعمل `npm ci` ثم `npm run build`. إذا حوّله إلى TanStack Start، حافظ على مسارات `/app/*` و`/moderator/*` و`/admin/*` و`/display`. شغّل الجزء الذي يعتمد على المتصفح داخل حدود عميل، أو انقل تعريف المسارات والحماية إلى موجه TanStack. تحقق من إعداد متغيرات العميل العامة واترك أسرار Edge خارج الحزمة. حافظ على الروابط العميقة وعناوين `sw.js` وManifest والأيقونات في الجذر. راجع تدفق التسجيل والاسترجاع وRealtime بعد كل تعديل.
 
 ## قاعدة البيانات والمصادقة
 
@@ -24,7 +29,7 @@
 2. في إعدادات Auth فعّل مزود Email وتأكيد البريد، واترك التسجيل العام مغلقًا. يمر التسجيل عبر `username-auth`. اضبط طول كلمة المرور على ثمانية أحرف على الأقل، واضبط التحقق الآمن لتغييرات كلمة المرور. اضبط تحقق تغيير البريد ليطلب تأكيد البريد الجديد فقط، لأن الهوية الأولية تستخدم نطاقًا داخليًا محجوزًا. اختبر إرسال التأكيد والاسترجاع عبر SMTP في مشروعك.
 3. اضبط Site URL على عنوان التطبيق النهائي. اسمح بالمسارين الكاملين `/reset-password` و`/app/profile` على هذا العنوان. في بيئة الاختبار أضف عنوانها الخاص إلى قائمة الروابط المسموحة.
 4. أضف `VITE_SUPABASE_URL` و`VITE_SUPABASE_PUBLISHABLE_KEY` لبيئة بناء Vite. استخدم المفتاح العام. اضبط أسرار Edge في Supabase فقط. تحتاج `JAMAA_APP_URL` كرابط التطبيق النهائي، و`JAMAA_RATE_KEY` كقيمة عشوائية طويلة مستقلة، و`JAMAA_PUBLISHABLE_KEY` إذا أردت تحديد المفتاح العام الحديث صراحة. استخدم `JAMAA_EXTRA_ORIGINS` لمعاينات مصرح بها بفواصل، بأصول HTTPS محددة. تضيف Supabase متغيرات الخادم المضمّنة تلقائيًا.
-5. أبقِ `private` خارج Exposed Schemas. بعد الترحيلات اختبر صلاحيات RLS ومسارات RPC. في Realtime اسمح بالقنوات الخاصة، وتحقق من أن السياسات القائمة لا تمنح المشاهدة العامة. يفترض التطبيق وجود `realtime.send` في نسخة Supabase المستخدمة. [تفويض Realtime](https://supabase.com/docs/guides/realtime/authorization)
+5. أبقِ `private` خارج Exposed Schemas. بعد الترحيلات اختبر صلاحيات RLS ومسارات RPC. في Realtime اسمح بالقنوات الخاصة، وتحقق من أن السياسات القائمة لا تمنح المشاهدة العامة. يفترض التطبيق وجود `realtime.send` في نسخة Supabase المستخدمة. تنشئ الترحيلات سياسة الوصول وتستخدم RLS الذي يفعّله Supabase على جدول الرسائل. [تفويض Realtime](https://supabase.com/docs/guides/realtime/authorization)
 6. تحقق من ظهور مهمة `jamaa-maintain` كل دقيقة في Supabase Cron ومن نجاح تشغيلها. تدير المهمة التنبيهات وانتهاء الحالات وحذف السجلات المؤقتة. [Supabase Cron](https://supabase.com/docs/guides/cron)
 7. تأكد أن استضافة الواجهة تعيد `index.html` للمسارات مثل `/app/prayer/…` في وضع SPA، وتخدم `sw.js` والـManifest والأيقونات على HTTPS. أعد البناء إذا غيّرت متغيرات Vite.
 
