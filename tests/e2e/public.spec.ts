@@ -25,6 +25,15 @@ test('keyboard focus can reach the FAQ toggle', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(page.getByText('نعم، استخدام جماعة مجاني.')).toBeVisible()
 })
+test('built PWA opens an Arabic fallback when it is offline', async ({ page, context }) => {
+  test.skip(!process.env.CI || !!process.env.JAMAA_E2E_URL, 'The test requires the CI production preview.')
+  await page.goto('/')
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+  await context.setOffline(true)
+  await page.goto('/help')
+  await expect(page.getByRole('heading', { name: 'أنت غير متصل بالإنترنت' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+})
 test('hosted member persists after reload and can log out', async ({ page }) => {
   const username = process.env.JAMAA_E2E_USERNAME
   const password = process.env.JAMAA_E2E_PASSWORD
