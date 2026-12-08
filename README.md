@@ -27,6 +27,7 @@ npm run dev
 - [دليل النشر على Lovable](docs/LOVABLE_DEPLOYMENT.md)
 - [دليل الإدارة وإنشاء أول مدير](docs/ADMIN_GUIDE.md)
 - [دليل الطلاب](docs/USER_GUIDE.md)
+- [بوت تلغرام للإدارة](docs/TELEGRAM_BOT.md)
 - [بنية المشروع](docs/ARCHITECTURE.md)
 - [قاعدة البيانات](docs/DATABASE.md)
 - [الأمان والخصوصية](docs/SECURITY.md)

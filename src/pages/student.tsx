@@ -11,6 +11,7 @@ import { allPrayers, attendanceNames, availableActions, countdown, dateKey, date
   opensAt, prayerLabel, prayerNames, prayers, stateNames, timeLabel, type Prayer, type PrayerSession, type Rules } from '../lib/prayers'
 import { Field, PasswordField } from './auth'
 import { PushPreferences, stopDevicePush } from '../features/notifications/push'
+import { TelegramLink } from '../features/telegram/link'
 
 const icons = { INTENDING: UsersRound, ON_THE_WAY: Footprints, PRESENT: MapPin, LEFT: ArrowLeft, WITHDRAWN: ArrowLeft }
 export function Counts({ prayer }: { prayer: PrayerSession }) {
@@ -366,6 +367,7 @@ function PreferencesForm({ initial }: { initial: Preferences }) {
 }
 export function Settings({ theme, onTheme }: { theme: string; onTheme: (value: string) => void }) {
   const query = useResidenceQuery<Preferences>('jamaa_preferences')
+  const { role } = useMembership()
   return <div className="stack narrow"><Heading title="الإعدادات الشخصية" />
     <div className="surface form-card"><Field label="مظهر التطبيق"><select value={theme} onChange={e => onTheme(e.target.value)}>
       <option value="system">حسب الجهاز</option><option value="light">فاتح</option><option value="dark">داكن</option>
@@ -373,6 +375,7 @@ export function Settings({ theme, onTheme }: { theme: string; onTheme: (value: s
     {query.isPending ? <Loading /> : query.isError ? <Failure error={query.error} retry={() => void query.refetch()} /> :
       <PreferencesForm initial={query.data} />}
     <PushPreferences />
+    {role !== 'student' && <TelegramLink />}
     <div className="surface form-card"><h2>أضف جماعة إلى شاشة هاتفك الرئيسية</h2>
       <p>من قائمة المتصفح على Android اختر تثبيت التطبيق. على iPhone افتح الموقع في Safari ومن قائمة المشاركة اختر إضافة إلى الشاشة الرئيسية.</p></div>
   </div>

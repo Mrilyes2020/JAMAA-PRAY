@@ -267,7 +267,8 @@ const auditLabels: Record<string, string> = { gather: 'وضع حالة التج�
   week_published: 'نشر البرنامج', week_saved: 'حفظ مسودة', settings_updated: 'حفظ الإعدادات', report_resolved: 'إغلاق البلاغ',
   duty_assigned: 'تعيين الإمامة/الأذان', lesson_saved: 'حفظ حلقة', lesson_cancelled: 'إلغاء حلقة',
   announcement_saved: 'حفظ الإعلان', invite_created: 'إصدار دعوة', invite_revoked: 'إبطال دعوة', assisted_recovery: 'إصدار رمز استرجاع',
-  promote: 'تعيين مشرف', demote: 'إلغاء صلاحية المشرف', suspend: 'إيقاف حساب', reactivate: 'إعادة تفعيل حساب' }
+  promote: 'تعيين مشرف', demote: 'إلغاء صلاحية المشرف', suspend: 'إيقاف حساب', reactivate: 'إعادة تفعيل حساب',
+  telegram_code: 'إنشاء رمز ربط تلغرام', telegram_linked: 'ربط حساب تلغرام' }
 function AuditList({ items }: { items: Audit[] }) {
   return items.length ? <div className="surface day-list">{items.map(a => <div className="prayer-row" key={a.id}>
     <div><strong>{auditLabels[a.action] || 'إجراء إداري'}</strong>{a.details.reason && <p>{a.details.reason}</p>}</div>
