@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availableActions, dateKey, firstOfWeek, makeWeek, moveDay, nextPrayer, opensAt, timeInput, type PrayerSession } from './prayers'
+import { availableActions, dateKey, firstOfWeek, makeWeek, moveDay, nextPrayer, opensAt, prayerLabel, timeInput, type PrayerSession } from './prayers'
 
 const at = '2026-12-02T11:45:00Z'
 const prayer: PrayerSession = {
@@ -11,6 +11,13 @@ describe('مواقيت الجزائر', () => {
   it('crosses midnight in the residence timezone', () => {
     expect(dateKey(new Date('2026-11-30T23:15:00Z'))).toBe('2026-12-01')
     expect(timeInput('2026-11-30T23:15:00Z')).toBe('00:15')
+  })
+  it('includes the extra prayers when requested', () => {
+    expect(makeWeek('2026-11-28', true)).toHaveLength(49)
+  })
+  it('labels dhuhr as Friday prayer on Fridays', () => {
+    expect(prayerLabel('dhuhr', '2026-12-04')).toBe('الجمعة')
+    expect(prayerLabel('dhuhr', '2026-12-03')).toBe('الظهر')
   })
   it('generates 35 unique slots across an arbitrary seven days', () => {
     const entries = makeWeek('2026-11-28')

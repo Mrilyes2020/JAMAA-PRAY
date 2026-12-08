@@ -5,9 +5,10 @@ import QRCode from 'qrcode'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAction, useClock, useResidenceQuery, useSchedule } from '../app/coordination'
 import { useMembership } from '../app/session'
+import { AthkarRotator } from '../components/athkar'
 import { Button, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
 import { rpc, supabase } from '../lib/backend'
-import { countdown, dateKey, dateLabel, dateTimeInput, localDateTime, moveDay, nextPrayer, prayerNames, prayers,
+import { countdown, dateKey, dateLabel, dateTimeInput, extraPrayers, localDateTime, moveDay, nextPrayer, prayerLabel, prayers,
   stateNames, timeLabel, type PrayerSession } from '../lib/prayers'
 import { Field } from './auth'
 
@@ -78,21 +79,26 @@ export function DisplayPage() {
   const query = useQuery({ queryKey: ['display', slug], queryFn: () => rpc<DisplayData | null>('jamaa_display', { residence_slug: slug }),
     enabled: !!supabase && !!slug, refetchInterval: 20_000 })
   const now = useClock(query.data?.now, query.dataUpdatedAt)
-  const next = query.data?.sessions.find(s => s.state === 'STARTED') ??
-    query.data?.sessions.find(s => ['SCHEDULED', 'GATHERING'].includes(s.state))
+  const day = dateKey(now)
+  const sessions = query.data?.sessions ?? []
+  const done = sessions.filter(s => s.state === 'COMPLETED' && now - Date.parse(s.at) < 45 * 60_000).at(-1)
+  const next = sessions.find(s => s.state === 'STARTED') ??
+    sessions.find(s => ['SCHEDULED', 'GATHERING'].includes(s.state))
+  const order = [...prayers, ...extraPrayers.filter(p => sessions.some(s => s.prayer === p))]
   return <main className="display-page" data-theme="dark"><div className="wrap section stack">
-    <Heading title={query.data?.room || 'شاشة المصلى'} sub={dateLabel(dateKey(now))}
+    <Heading title={query.data?.room || 'شاشة المصلى'} sub={dateLabel(day)}
       action={<strong dir="ltr" className="display-clock">{timeLabel(now)}</strong>} />
     {query.isError && <Failure error={query.error} retry={() => void query.refetch()} />}
     {query.isLoading && <Loading />}
     {!query.isLoading && !query.data && <Empty>شاشة المصلى غير متاحة.</Empty>}
     {query.data && <>
-      {next ? <article className="surface form-card display-next"><p>الصلاة القادمة أو الجارية</p><h2>صلاة {prayerNames[next.prayer]}</h2>
+      {done && <AthkarRotator key={done.id} prayer={done.prayer} />}
+      {next ? <article className="surface form-card display-next"><p>الصلاة القادمة أو الجارية</p><h2>صلاة {prayerLabel(next.prayer, day)}</h2>
         <strong dir="ltr">{timeLabel(next.at)}</strong><p>{next.state === 'STARTED' ? stateNames.STARTED : countdown(next.at, now)}</p></article> :
         <Empty>لا توجد جماعة قادمة اليوم.</Empty>}
-      <div className="stats-grid">{prayers.map(prayer => {
-        const found = query.data!.sessions.find(s => s.prayer === prayer)
-        return <div className="surface stat" key={prayer}><span>{prayerNames[prayer]}</span>
+      <div className="stats-grid">{order.map(prayer => {
+        const found = sessions.find(s => s.prayer === prayer)
+        return <div className="surface stat" key={prayer}><span>{prayerLabel(prayer, day)}</span>
           <strong>{found ? timeLabel(found.at) : '—'}</strong><small>{found ? stateNames[found.state] : 'غير مبرمجة'}</small></div>
       })}</div>
       {query.data.announcements.map(a => <article className="surface form-card" key={a.id}><h2>{a.title}</h2><p className="preserve-space">{a.content}</p></article>)}

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useAction, useResidenceQuery } from '../app/coordination'
+import { useAction, useOnline, useResidenceQuery } from '../app/coordination'
 import { useMembership } from '../app/session'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
-import { roles, type Announcement, type Role } from '../lib/backend'
-import { dateKey, dateLabel, dateTimeInput, firstOfWeek, localDateTime, moveDay, timeLabel } from '../lib/prayers'
+import { roles, type Announcement, type Lesson, type Role, type ResidenceConfig } from '../lib/backend'
+import { dailyPrayers } from '../lib/adhan'
+import { allPrayers, dateKey, dateLabel, dateTimeInput, firstOfWeek, localDateTime, moveDay, prayerNames, timeLabel } from '../lib/prayers'
 import { Field } from './auth'
 import { LivePanel } from './staff'
 
@@ -126,8 +127,72 @@ export function AnnouncementsAdmin() {
       <p className="preserve-space">{a.content}</p><Button variant="outline" onClick={() => { edit(a); setSaved(false) }}>تعديل</Button></article>)}
   </div>
 }
-type ResidenceConfig = { name: string; room: string; timezone: string; registration: boolean; invitation_required: boolean; display_enabled: boolean;
-  way_before: number; arrival_before: number; way_timeout: number; presence_timeout: number; grace: number; retention: number; gathering_threshold: number }
+function LessonForm({ initial, done }: { initial?: Lesson; done: (saved?: boolean) => void }) {
+  const save = useAction<string>('jamaa_lesson_save')
+  const online = useOnline()
+  return <form className="surface form-card" onSubmit={e => {
+    e.preventDefault()
+    const fields = new FormData(e.currentTarget)
+    save.mutate({ entry: initial?.id ?? null, data: {
+      title: fields.get('title'), teacher: fields.get('teacher'), description: fields.get('description'),
+      after_prayer: fields.get('after_prayer'), starts_at: localDateTime(String(fields.get('starts_at') || '')),
+      notify: fields.has('notify'),
+    } }, { onSuccess: () => done(true) })
+  }}>
+    <h2>{initial ? 'تعديل الحلقة' : 'حلقة جديدة'}</h2>
+    <Field label="العنوان"><input name="title" required minLength={2} maxLength={100} defaultValue={initial?.title} /></Field>
+    <Field label="المدرّس (اختياري)"><input name="teacher" maxLength={100} defaultValue={initial?.teacher ?? ''} /></Field>
+    <Field label="الوصف (اختياري)"><textarea name="description" maxLength={1000} defaultValue={initial?.description ?? ''} /></Field>
+    <div className="two-columns">
+      <Field label="بعد صلاة (اختياري)"><select name="after_prayer" defaultValue={initial?.after_prayer ?? ''}>
+        <option value="">—</option>{allPrayers.map(p => <option key={p} value={p}>{prayerNames[p]}</option>)}
+      </select></Field>
+      <Field label="الموعد (بتوقيت الجزائر)"><input name="starts_at" type="datetime-local" required
+        defaultValue={initial ? dateTimeInput(initial.starts_at) : undefined} /></Field>
+    </div>
+    {!initial && <label className="check"><input name="notify" type="checkbox" /> إرسال إشعار للطلبة</label>}
+    <div className="actions"><Button type="submit" disabled={!online || save.isPending}>حفظ الحلقة</Button>
+      <Button variant="outline" disabled={save.isPending} onClick={() => done()}>رجوع</Button></div>
+    <Feedback error={save.error} />
+  </form>
+}
+export function LessonsAdmin() {
+  const [editing, edit] = useState<Lesson | 'new'>()
+  const [target, setTarget] = useState<Lesson>()
+  const [saved, setSaved] = useState(false)
+  const query = useResidenceQuery<Lesson[]>('jamaa_lessons', { manage: true })
+  const cancel = useAction('jamaa_lesson_cancel')
+  const online = useOnline()
+  return <div className="stack"><Heading title="إدارة الحلقات والدروس"
+    action={<Button disabled={!!editing || !!target} onClick={() => { edit('new'); setSaved(false); cancel.reset() }}>حلقة جديدة</Button>} />
+    {editing && <LessonForm key={editing === 'new' ? 'new' : editing.id} initial={editing === 'new' ? undefined : editing}
+      done={success => { edit(undefined); setSaved(!!success) }} />}
+    <Feedback success={saved ? 'تم حفظ الحلقة.' : cancel.isSuccess ? 'تم إلغاء الحلقة.' : undefined} />
+    {query.isPending && <Loading />}
+    {query.isError && <Failure error={query.error} retry={() => void query.refetch()} />}
+    {query.data?.length === 0 && <Empty>لا توجد حلقات محفوظة.</Empty>}
+    {query.data?.map(lesson => <article key={lesson.id} className="surface form-card">
+      <div className="prayer-head"><div><h2>{lesson.title}</h2>
+        <p>{dateLabel(lesson.starts_at)} · {timeLabel(lesson.starts_at)} · {lesson.count} ينوون الحضور</p></div>
+        {lesson.cancelled && <span className="status state-cancelled">ملغاة</span>}</div>
+      {!lesson.cancelled && <div className="actions">
+        <Button variant="outline" disabled={!!editing} onClick={() => { edit(lesson); setSaved(false); cancel.reset() }}>تعديل</Button>
+        <Button variant="danger" disabled={!online || !!editing || cancel.isPending}
+          onClick={() => { setTarget(lesson); setSaved(false); cancel.reset() }}>إلغاء الحلقة</Button>
+      </div>}
+    </article>)}
+    <Dialog open={!!target} onOpenChange={open => { if (!open && !cancel.isPending) setTarget(undefined) }}
+      title="هل تريد إلغاء الحلقة؟" description={target?.title ?? ''}>
+      <div className="actions">
+        <Button variant="danger" disabled={!online || cancel.isPending || !target} onClick={() => {
+          if (target) cancel.mutate({ l: target.id }, { onSuccess: () => setTarget(undefined) })
+        }}>تأكيد الإلغاء</Button>
+        <Button variant="outline" disabled={cancel.isPending} onClick={() => setTarget(undefined)}>رجوع</Button>
+      </div>
+      <Feedback error={cancel.error} />
+    </Dialog>
+  </div>
+}
 const numberFields: [keyof ResidenceConfig, string, number, number][] = [
   ['way_before', 'فتح حالة في الطريق (دقيقة قبل الموعد)', 1, 120],
   ['arrival_before', 'فتح تأكيد الوصول (دقيقة قبل الموعد)', 1, 180],
@@ -143,7 +208,10 @@ function ResidenceForm({ config }: { config: ResidenceConfig }) {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
     save.mutate({ data: { ...Object.fromEntries(data.entries()), registration: data.has('registration'),
-      invitation_required: data.has('invitation_required'), display_enabled: data.has('display_enabled') } })
+      invitation_required: data.has('invitation_required'), display_enabled: data.has('display_enabled'),
+      iqama_offsets: Object.fromEntries(dailyPrayers.map(p => [p, Number(data.get('iqama_' + p))])),
+      adhan_adjust: Object.fromEntries(dailyPrayers.map(p => [p, Number(data.get('adjust_' + p))])),
+    } })
   }}>
     <div className="two-columns"><Field label="اسم الإقامة"><input name="name" required minLength={2} maxLength={120} defaultValue={config.name} /></Field>
       <Field label="اسم المصلى"><input name="room" required minLength={2} maxLength={120} defaultValue={config.room} /></Field>
@@ -154,6 +222,19 @@ function ResidenceForm({ config }: { config: ResidenceConfig }) {
     <label className="check"><input type="checkbox" name="registration" defaultChecked={config.registration} /> السماح بالتسجيل</label>
     <label className="check"><input type="checkbox" name="invitation_required" defaultChecked={config.invitation_required} /> طلب رمز الانضمام</label>
     <label className="check"><input type="checkbox" name="display_enabled" defaultChecked={config.display_enabled} /> تفعيل شاشة المصلى العامة</label>
+    <h2>حساب المواقيت</h2>
+    <div className="two-columns">
+      <Field label="خط العرض"><input name="latitude" type="number" min={-90} max={90} step="0.00001" defaultValue={config.latitude ?? ''} /></Field>
+      <Field label="خط الطول"><input name="longitude" type="number" min={-180} max={180} step="0.00001" defaultValue={config.longitude ?? ''} /></Field>
+    </div>
+    <p className="subtle">يمكن نسخ الإحداثيات من خرائط Google بالنقر المطوّل على موقع المصلى.</p>
+    <div className="table-scroll" tabIndex={0} aria-label="فوارق الأذان والإقامة"><table>
+      <thead><tr><th scope="col">الصلاة</th><th scope="col">الإقامة بعد الأذان (دقيقة)</th><th scope="col">تعديل الأذان (دقيقة ±)</th></tr></thead>
+      <tbody>{dailyPrayers.map(p => <tr key={p}><th scope="row">{prayerNames[p]}</th>
+        <td><input name={'iqama_' + p} aria-label={'فارق الإقامة لصلاة ' + prayerNames[p]} type="number" required min={0} max={90} defaultValue={config.iqama_offsets[p]} /></td>
+        <td><input name={'adjust_' + p} aria-label={'تعديل أذان صلاة ' + prayerNames[p]} type="number" required min={-30} max={30} defaultValue={config.adhan_adjust[p]} /></td>
+      </tr>)}</tbody>
+    </table></div>
     <Button type="submit" disabled={save.isPending}>حفظ الإعدادات</Button><Feedback error={save.error} success={save.isSuccess ? 'تم حفظ الإعدادات.' : undefined} />
   </form>
 }
@@ -184,8 +265,10 @@ type Audit = { id: string; action: string; resource_id: string | null; details: 
 const auditLabels: Record<string, string> = { gather: 'وضع حالة التجمع', start: 'بدء الجماعة', complete: 'إنهاء الجماعة', correct: 'تصحيح الحالة',
   cancel: 'إلغاء الجماعة', restore: 'إعادة برمجة الجماعة', change: 'تعديل الموعد', close_booking: 'إغلاق التأكيد', open_booking: 'إعادة فتح التأكيد',
   week_published: 'نشر البرنامج', week_saved: 'حفظ مسودة', settings_updated: 'حفظ الإعدادات', report_resolved: 'إغلاق البلاغ',
+  duty_assigned: 'تعيين الإمامة/الأذان', lesson_saved: 'حفظ حلقة', lesson_cancelled: 'إلغاء حلقة',
   announcement_saved: 'حفظ الإعلان', invite_created: 'إصدار دعوة', invite_revoked: 'إبطال دعوة', assisted_recovery: 'إصدار رمز استرجاع',
-  promote: 'تعيين مشرف', demote: 'إلغاء صلاحية المشرف', suspend: 'إيقاف حساب', reactivate: 'إعادة تفعيل حساب' }
+  promote: 'تعيين مشرف', demote: 'إلغاء صلاحية المشرف', suspend: 'إيقاف حساب', reactivate: 'إعادة تفعيل حساب',
+  telegram_code: 'إنشاء رمز ربط تلغرام', telegram_linked: 'ربط حساب تلغرام' }
 function AuditList({ items }: { items: Audit[] }) {
   return items.length ? <div className="surface day-list">{items.map(a => <div className="prayer-row" key={a.id}>
     <div><strong>{auditLabels[a.action] || 'إجراء إداري'}</strong>{a.details.reason && <p>{a.details.reason}</p>}</div>

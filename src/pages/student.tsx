@@ -1,14 +1,17 @@
 import { useState } from 'react'
-import { ArrowLeft, Bell, CalendarDays, Clock3, Footprints, LockKeyhole, MapPin, UsersRound } from 'lucide-react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { ArrowLeft, Bell, CalendarDays, CalendarPlus, Clock3, Footprints, LockKeyhole, MapPin, UsersRound } from 'lucide-react'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { useAction, useClock, useOnline, useResidenceQuery, useSchedule } from '../app/coordination'
 import { useMembership, useProfile, useSession } from '../app/session'
+import { AthkarList } from '../components/athkar'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
-import { supabase, type Announcement, type Inbox } from '../lib/backend'
-import { attendanceNames, availableActions, countdown, dateKey, dateLabel, firstOfWeek, isLive, moveDay, nextPrayer,
-  opensAt, prayerNames, prayers, stateNames, timeLabel, type PrayerSession, type Rules } from '../lib/prayers'
+import { supabase, type Announcement, type Duty, type Inbox, type Lesson } from '../lib/backend'
+import { downloadIcs, toIcs } from '../lib/calendar'
+import { allPrayers, attendanceNames, availableActions, countdown, dateKey, dateLabel, extraPrayers, firstOfWeek, isLive, moveDay, nextPrayer,
+  opensAt, prayerLabel, prayerNames, prayers, stateNames, timeLabel, type Prayer, type PrayerSession, type Rules } from '../lib/prayers'
 import { Field, PasswordField } from './auth'
 import { PushPreferences, stopDevicePush } from '../features/notifications/push'
+import { TelegramLink } from '../features/telegram/link'
 
 const icons = { INTENDING: UsersRound, ON_THE_WAY: Footprints, PRESENT: MapPin, LEFT: ArrowLeft, WITHDRAWN: ArrowLeft }
 export function Counts({ prayer }: { prayer: PrayerSession }) {
@@ -47,19 +50,27 @@ function AttendanceActions({ prayer, rules, now, quick = false }: { prayer: Pray
       'تم إخبار الموجودين بأنك في الطريق. قد تبدأ الجماعة في موعدها المحدد.' : 'تم تحديث حالتك.') : undefined} />
   </>
 }
-export function PrayerCard({ prayer, rules, now, hero = false, controls = false }: {
-  prayer: PrayerSession; rules: Rules; now: number; hero?: boolean; controls?: boolean;
+export function PrayerCard({ prayer, rules, now, hero = false, controls = false, duties = [] }: {
+  prayer: PrayerSession; rules: Rules; now: number; hero?: boolean; controls?: boolean; duties?: Duty[];
 }) {
+  const userId = useSession()?.user.id
+  const assigned = duties.filter(duty => duty.session_id === prayer.id)
   return <article className={hero ? 'surface prayer-hero' : 'surface prayer-card'}>
     <div className="prayer-head"><div>
       {hero && <p className="card-kicker"><Clock3 size={18} /> الصلاة القادمة أو الجارية</p>}
-      <h2>صلاة {prayerNames[prayer.prayer]}</h2><p>{dateLabel(prayer.prayer_date)}</p></div>
+      <h2>صلاة {prayerLabel(prayer.prayer, prayer.prayer_date)}</h2><p>{dateLabel(prayer.prayer_date)}</p></div>
       <PrayerStatus prayer={prayer} now={now} />
     </div>
     <div className="prayer-time"><div><span>موعد إقامة الصلاة</span><strong dir="ltr">{timeLabel(prayer.at)}</strong></div>
       {prayer.adhan && <div><span>وقت الأذان</span><b dir="ltr">{timeLabel(prayer.adhan)}</b></div>}
       {['SCHEDULED', 'GATHERING'].includes(prayer.state) && <span className="countdown">{countdown(prayer.at, now)}</span>}
     </div>
+    {assigned.length > 0 && <p className="subtle">{assigned.map(duty =>
+      (duty.duty === 'imam' ? 'الإمام: ' : 'المؤذن: ') + duty.full_name).join(' · ')}</p>}
+    {assigned.filter(duty => duty.user_id === userId).map(duty => <p key={duty.duty} className="my-status">
+      أنت مكلّف ب{duty.duty === 'imam' ? 'الإمامة' : 'الأذان'} في هذه الصلاة
+    </p>)}
+    {prayer.state === 'COMPLETED' && <Link to={'/app/athkar?prayer=' + prayer.prayer}>أذكار بعد الصلاة</Link>}
     {prayer.state === 'CANCELLED' && <p>تم إلغاء الجماعة المبرمجة في المصلى لهذه الصلاة.{prayer.reason && ' ' + prayer.reason}</p>}
     {prayer.state === 'EXPIRED' && <p>مرّت مهلة التنسيق دون تأكيد إقامة الجماعة.</p>}
     {['SCHEDULED', 'GATHERING'].includes(prayer.state) && now >= Date.parse(prayer.at) &&
@@ -79,10 +90,11 @@ export function AnnouncementList({ list }: { list: Announcement[] }) {
   </article>)}</div> : <Empty>لا توجد إعلانات منشورة حاليًا.</Empty>
 }
 function DayList({ day, rows, now, rules }: { day: string; rows: PrayerSession[]; now: number; rules: Rules }) {
-  return <div className="surface day-list">{prayers.map(name => {
+  const order = [...prayers, ...extraPrayers.filter(p => rows.some(row => row.prayer === p && row.prayer_date === day))]
+  return <div className="surface day-list">{order.map(name => {
     const prayer = rows.find(row => row.prayer === name && row.prayer_date === day)
     return <div className="prayer-row" key={name}>
-      <div><h3>{prayer ? <Link to={'/app/prayer/' + prayer.id}>صلاة {prayerNames[name]}</Link> : 'صلاة ' + prayerNames[name]}</h3>
+      <div><h3>{prayer ? <Link to={'/app/prayer/' + prayer.id}>صلاة {prayerLabel(name, day)}</Link> : 'صلاة ' + prayerLabel(name, day)}</h3>
         {prayer ? <PrayerStatus prayer={prayer} now={now} /> : <small>غير مبرمجة</small>}</div>
       {prayer && <div className="prayer-row-end"><strong dir="ltr">{timeLabel(prayer.at)}</strong>
         {isLive(prayer) && <small>{prayer.counts.intending} ينوون الحضور</small>}
@@ -93,7 +105,10 @@ function DayList({ day, rows, now, rules }: { day: string; rows: PrayerSession[]
 export function Dashboard() {
   const nowLocal = useClock()
   const day = dateKey(nowLocal)
-  const schedule = useSchedule(moveDay(day, -1), moveDay(day, 7))
+  const from = moveDay(day, -1)
+  const to = moveDay(day, 7)
+  const schedule = useSchedule(from, to)
+  const duties = useResidenceQuery<Duty[]>('jamaa_duties', { from_day: from, to_day: to })
   const announcements = useResidenceQuery<Announcement[]>('jamaa_announcements')
   const { room } = useMembership()
   const now = useClock(schedule.data?.now, schedule.dataUpdatedAt)
@@ -103,7 +118,7 @@ export function Dashboard() {
   return <div className="stack">
     <Heading title="السلام عليكم ورحمة الله وبركاته" sub={room} />
     {schedule.isError && <Failure error={schedule.error} retry={() => void schedule.refetch()} />}
-    {next ? <PrayerCard prayer={next} rules={schedule.data.rules} now={now} hero controls /> :
+    {next ? <PrayerCard prayer={next} rules={schedule.data.rules} now={now} hero controls duties={duties.data} /> :
       <Empty>{schedule.data.sessions.length ? 'لا توجد صلاة قادمة في الأيام المعروضة.' : 'لم يتم نشر برنامج الصلوات بعد.'}</Empty>}
     {announcements.data?.length ? <AnnouncementList list={announcements.data.slice(0, 1)} /> : null}
     <Heading title="صلوات اليوم" sub={dateLabel(day)}
@@ -115,11 +130,16 @@ export function Dashboard() {
 export function StudentSchedule() {
   const [week, setWeek] = useState(() => firstOfWeek(dateKey()))
   const schedule = useSchedule(week)
+  const { room } = useMembership()
+  const sessions = schedule.data?.sessions ?? []
   const now = useClock(schedule.data?.now, schedule.dataUpdatedAt)
   return <div className="stack"><Heading title="المواقيت" sub="مواعيد إقامة الصلاة في مصلى الإقامة، بتوقيت الجزائر." />
     <div className="toolbar"><Button variant="outline" onClick={() => setWeek(moveDay(week, -7))}>الأسبوع السابق</Button>
       <strong>{dateLabel(week)} – {dateLabel(moveDay(week, 6))}</strong>
-      <Button variant="outline" onClick={() => setWeek(moveDay(week, 7))}>الأسبوع التالي</Button></div>
+      <Button variant="outline" onClick={() => setWeek(moveDay(week, 7))}>الأسبوع التالي</Button>
+      <Button variant="outline" disabled={!sessions.some(isLive)} onClick={() => downloadIcs('jamaa-' + week + '.ics', toIcs(sessions, room))}>
+        <CalendarPlus size={18} /> إضافة الأسبوع إلى التقويم
+      </Button></div>
     <Field label="اختيار تاريخ بداية العرض"><input type="date" value={week} onChange={e => { if (e.target.value) setWeek(e.target.value) }} /></Field>
     {schedule.isPending && <Loading />}
     {schedule.isError && <Failure error={schedule.error} retry={() => void schedule.refetch()} />}
@@ -135,9 +155,99 @@ export function PrayerDetails() {
   if (query.isPending) return <Loading />
   if (query.isError) return <Failure error={query.error} retry={() => void query.refetch()} />
   if (!query.data?.prayer) return <Empty>هذه الصلاة غير متاحة.</Empty>
+  return <PrayerDetailsContent prayer={query.data.prayer} rules={query.data.rules} now={now} />
+}
+function PrayerDetailsContent({ prayer, rules, now }: { prayer: PrayerSession; rules: Rules; now: number }) {
+  const { room } = useMembership()
+  const duties = useResidenceQuery<Duty[]>('jamaa_duties', { from_day: prayer.prayer_date, to_day: prayer.prayer_date })
   return <div className="stack"><Heading title="تفاصيل الصلاة" action={<Link className={buttonClass('outline')} to="/app/schedule">المواقيت</Link>} />
-    <PrayerCard prayer={query.data.prayer} rules={query.data.rules} now={now} controls />
+    <PrayerCard prayer={prayer} rules={rules} now={now} controls duties={duties.data} />
+    {isLive(prayer) && <div className="actions"><Button variant="outline"
+      onClick={() => downloadIcs('jamaa-' + prayer.prayer_date + '-' + prayer.prayer + '.ics', toIcs([prayer], room))}>
+      <CalendarPlus size={18} /> إضافة إلى التقويم
+    </Button></div>}
     <p className="subtle">الأعداد مبنية على تأكيدات الطلاب. يمكنك الذهاب إلى المصلى حتى لو لم تؤكد حضورك.</p></div>
+}
+export function AthkarPage() {
+  const [params] = useSearchParams()
+  const prayer = params.get('prayer') ?? undefined
+  return <div className="stack"><Heading title="أذكار بعد الصلاة" />
+    <AthkarList key={prayer} prayer={prayer} />
+  </div>
+}
+type HistoryEntry = { prayer: Prayer; prayer_date: string }
+export function HistoryPage() {
+  const [week, setWeek] = useState(() => firstOfWeek(dateKey()))
+  const [confirm, setConfirm] = useState(false)
+  const end = moveDay(week, 6)
+  const history = useResidenceQuery<HistoryEntry[]>('jamaa_my_history', { from_day: week, to_day: end })
+  const clear = useAction('jamaa_my_history_clear')
+  const online = useOnline()
+  const records = history.data ?? []
+  const days = Array.from({ length: 7 }, (_, i) => moveDay(week, i))
+  const columns = [...prayers, ...extraPrayers.filter(p => records.some(record => record.prayer === p))]
+  return <div className="stack">
+    <Heading title="سجلي في المصلى" sub="يظهر لك وحدك. لا تراه الإدارة ولا الطلاب." />
+    <div className="toolbar">
+      <Button variant="outline" onClick={() => setWeek(moveDay(week, -7))}>الأسبوع السابق</Button>
+      <strong>{dateLabel(week)} – {dateLabel(end)}</strong>
+      <Button variant="outline" onClick={() => setWeek(moveDay(week, 7))}>الأسبوع التالي</Button>
+    </div>
+    <Field label="اختيار تاريخ بداية العرض"><input type="date" value={week}
+      onChange={e => { if (e.target.value) setWeek(e.target.value) }} /></Field>
+    {history.isPending && <Loading />}
+    {history.isError && <Failure error={history.error} retry={() => void history.refetch()} />}
+    {history.data && <>
+      <p>حضرت {records.length} صلاة في المصلى هذا الأسبوع</p>
+      <div className="surface table-scroll" tabIndex={0} aria-label="سجل الحضور الأسبوعي"><table>
+        <thead><tr><th scope="col">اليوم</th>
+          {columns.map(p => <th scope="col" key={p}>{p === 'dhuhr' ? 'الظهر / الجمعة' : prayerNames[p]}</th>)}
+        </tr></thead>
+        <tbody>{days.map(day => <tr key={day}><th scope="row">{dateLabel(day)}</th>
+          {columns.map(p => {
+            const present = records.some(record => record.prayer === p && record.prayer_date === day)
+            return <td key={p} aria-label={prayerLabel(p, day) + (present ? '، حضرت' : '، بلا تسجيل')}>{present ? '✓' : '—'}</td>
+          })}
+        </tr>)}</tbody>
+      </table></div>
+    </>}
+    <div className="actions"><Button variant="danger" disabled={!online} onClick={() => { clear.reset(); setConfirm(true) }}>مسح سجلي</Button></div>
+    <Feedback success={clear.isSuccess ? 'تم مسح سجلك.' : undefined} />
+    <Dialog open={confirm} onOpenChange={open => { if (!clear.isPending) setConfirm(open) }}
+      title="هل تريد مسح سجلك؟" description="سيُحذف سجلك الشخصي في هذه الإقامة لجميع الأسابيع.">
+      <div className="actions">
+        <Button variant="danger" disabled={!online || clear.isPending}
+          onClick={() => clear.mutate({}, { onSuccess: () => setConfirm(false) })}>تأكيد المسح</Button>
+        <Button variant="outline" disabled={clear.isPending} onClick={() => setConfirm(false)}>رجوع</Button>
+      </div>
+      <Feedback error={clear.error} />
+    </Dialog>
+  </div>
+}
+export function LessonsPage() {
+  const query = useResidenceQuery<Lesson[]>('jamaa_lessons')
+  const intend = useAction('jamaa_lesson_intend')
+  const now = useClock()
+  const online = useOnline()
+  return <div className="stack"><Heading title="الحلقات والدروس" />
+    {query.isPending && <Loading />}
+    {query.isError && <Failure error={query.error} retry={() => void query.refetch()} />}
+    {query.data?.length === 0 && <Empty>لا توجد حلقات أو دروس في الفترة المعروضة.</Empty>}
+    <Feedback error={intend.error} success={intend.isSuccess ? 'تم تحديث نية الحضور.' : undefined} />
+    {query.data?.map(lesson => <article key={lesson.id} className="surface form-card">
+      <div className="prayer-head"><div><h2>{lesson.title}</h2>{lesson.teacher && <p>{lesson.teacher}</p>}</div>
+        {lesson.cancelled && <span className="status state-cancelled">ملغاة</span>}</div>
+      <p>{dateLabel(lesson.starts_at)} · {timeLabel(lesson.starts_at)}
+        {lesson.after_prayer && ' · بعد صلاة ' + prayerLabel(lesson.after_prayer, dateKey(Date.parse(lesson.starts_at)))}</p>
+      {lesson.description && <p className="preserve-space">{lesson.description}</p>}
+      <p>{lesson.count} ينوون الحضور</p>
+      <div className="actions"><Button variant={lesson.mine ? 'outline' : 'solid'}
+        disabled={lesson.cancelled || Date.parse(lesson.starts_at) <= now || !online || intend.isPending}
+        onClick={() => intend.mutate({ l: lesson.id, going: !lesson.mine })}>
+        {lesson.mine ? 'إلغاء نيتي' : 'سأحضر إن شاء الله'}
+      </Button></div>
+    </article>)}
+  </div>
 }
 export function InboxPage() {
   const query = useResidenceQuery<Inbox>('jamaa_inbox')
@@ -235,7 +345,7 @@ export function ProfilePage() {
   </div>
 }
 
-type Preferences = { reminders: typeof prayers[number][]; openings: boolean; gathering: boolean; changes: boolean; announcements: boolean }
+type Preferences = { reminders: Prayer[]; openings: boolean; gathering: boolean; changes: boolean; announcements: boolean }
 const toggles = { openings: 'فتح تأكيد الحضور', gathering: 'بدء التجمع', changes: 'تعديل الموعد والإلغاء', announcements: 'إعلانات الإدارة' } as const
 function PreferencesForm({ initial }: { initial: Preferences }) {
   const [data, setData] = useState(initial)
@@ -243,7 +353,7 @@ function PreferencesForm({ initial }: { initial: Preferences }) {
   return <form className="surface form-card" onSubmit={e => { e.preventDefault(); save.mutate({ options: data }) }}>
     <h2>تفضيلات الإشعارات</h2>
     <fieldset><legend>التذكير قبل موعد الإقامة بـ15 دقيقة</legend><div className="actions">
-      {prayers.map(p => <label key={p} className="check"><input type="checkbox" checked={data.reminders.includes(p)}
+      {allPrayers.map(p => <label key={p} className="check"><input type="checkbox" checked={data.reminders.includes(p)}
         onChange={() => setData(v => ({ ...v, reminders: v.reminders.includes(p) ? v.reminders.filter(q => p !== q) : [...v.reminders, p] }))} />
         {prayerNames[p]}</label>)}</div></fieldset>
     {Object.entries(toggles).map(([key, label]) => {
@@ -257,6 +367,7 @@ function PreferencesForm({ initial }: { initial: Preferences }) {
 }
 export function Settings({ theme, onTheme }: { theme: string; onTheme: (value: string) => void }) {
   const query = useResidenceQuery<Preferences>('jamaa_preferences')
+  const { role } = useMembership()
   return <div className="stack narrow"><Heading title="الإعدادات الشخصية" />
     <div className="surface form-card"><Field label="مظهر التطبيق"><select value={theme} onChange={e => onTheme(e.target.value)}>
       <option value="system">حسب الجهاز</option><option value="light">فاتح</option><option value="dark">داكن</option>
@@ -264,6 +375,7 @@ export function Settings({ theme, onTheme }: { theme: string; onTheme: (value: s
     {query.isPending ? <Loading /> : query.isError ? <Failure error={query.error} retry={() => void query.refetch()} /> :
       <PreferencesForm initial={query.data} />}
     <PushPreferences />
+    {role !== 'student' && <TelegramLink />}
     <div className="surface form-card"><h2>أضف جماعة إلى شاشة هاتفك الرئيسية</h2>
       <p>من قائمة المتصفح على Android اختر تثبيت التطبيق. على iPhone افتح الموقع في Safari ومن قائمة المشاركة اختر إضافة إلى الشاشة الرئيسية.</p></div>
   </div>
