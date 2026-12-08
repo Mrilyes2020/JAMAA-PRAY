@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { ArrowLeft, Bell, CalendarDays, Clock3, Footprints, LockKeyhole, MapPin, UsersRound } from 'lucide-react'
+import { ArrowLeft, Bell, CalendarDays, CalendarPlus, Clock3, Footprints, LockKeyhole, MapPin, UsersRound } from 'lucide-react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { useAction, useClock, useOnline, useResidenceQuery, useSchedule } from '../app/coordination'
 import { useMembership, useProfile, useSession } from '../app/session'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
 import { supabase, type Announcement, type Inbox } from '../lib/backend'
+import { downloadIcs, toIcs } from '../lib/calendar'
 import { attendanceNames, availableActions, countdown, dateKey, dateLabel, firstOfWeek, isLive, moveDay, nextPrayer,
   opensAt, prayerNames, prayers, stateNames, timeLabel, type PrayerSession, type Rules } from '../lib/prayers'
 import { Field, PasswordField } from './auth'
@@ -115,11 +116,16 @@ export function Dashboard() {
 export function StudentSchedule() {
   const [week, setWeek] = useState(() => firstOfWeek(dateKey()))
   const schedule = useSchedule(week)
+  const { room } = useMembership()
+  const sessions = schedule.data?.sessions ?? []
   const now = useClock(schedule.data?.now, schedule.dataUpdatedAt)
   return <div className="stack"><Heading title="المواقيت" sub="مواعيد إقامة الصلاة في مصلى الإقامة، بتوقيت الجزائر." />
     <div className="toolbar"><Button variant="outline" onClick={() => setWeek(moveDay(week, -7))}>الأسبوع السابق</Button>
       <strong>{dateLabel(week)} – {dateLabel(moveDay(week, 6))}</strong>
-      <Button variant="outline" onClick={() => setWeek(moveDay(week, 7))}>الأسبوع التالي</Button></div>
+      <Button variant="outline" onClick={() => setWeek(moveDay(week, 7))}>الأسبوع التالي</Button>
+      <Button variant="outline" disabled={!sessions.some(isLive)} onClick={() => downloadIcs('jamaa-' + week + '.ics', toIcs(sessions, room))}>
+        <CalendarPlus size={18} /> إضافة الأسبوع إلى التقويم
+      </Button></div>
     <Field label="اختيار تاريخ بداية العرض"><input type="date" value={week} onChange={e => { if (e.target.value) setWeek(e.target.value) }} /></Field>
     {schedule.isPending && <Loading />}
     {schedule.isError && <Failure error={schedule.error} retry={() => void schedule.refetch()} />}
@@ -130,13 +136,19 @@ export function StudentSchedule() {
 }
 export function PrayerDetails() {
   const { id } = useParams()
+  const { room } = useMembership()
   const query = useResidenceQuery<{ prayer: PrayerSession; rules: Rules; now: string } | null>('jamaa_prayer', { s: id })
   const now = useClock(query.data?.now, query.dataUpdatedAt)
   if (query.isPending) return <Loading />
   if (query.isError) return <Failure error={query.error} retry={() => void query.refetch()} />
   if (!query.data?.prayer) return <Empty>هذه الصلاة غير متاحة.</Empty>
+  const { prayer, rules } = query.data
   return <div className="stack"><Heading title="تفاصيل الصلاة" action={<Link className={buttonClass('outline')} to="/app/schedule">المواقيت</Link>} />
-    <PrayerCard prayer={query.data.prayer} rules={query.data.rules} now={now} controls />
+    <PrayerCard prayer={prayer} rules={rules} now={now} controls />
+    {isLive(prayer) && <div className="actions"><Button variant="outline"
+      onClick={() => downloadIcs('jamaa-' + prayer.prayer_date + '-' + prayer.prayer + '.ics', toIcs([prayer], room))}>
+      <CalendarPlus size={18} /> إضافة إلى التقويم
+    </Button></div>}
     <p className="subtle">الأعداد مبنية على تأكيدات الطلاب. يمكنك الذهاب إلى المصلى حتى لو لم تؤكد حضورك.</p></div>
 }
 export function InboxPage() {
