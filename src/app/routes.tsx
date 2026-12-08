@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Bell, CalendarDays, CircleHelp, House, Menu, Megaphone, Settings as SettingsIcon, ShieldCheck, UserRound, X } from 'lucide-react'
+import { Bell, BookOpen, CalendarDays, CircleHelp, House, Menu, Megaphone, Settings as SettingsIcon, ShieldCheck, UserRound, X } from 'lucide-react'
 import { Link, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Brand, Help, Landing, NotFound, Privacy, PublicFrame } from '../pages/public'
 import { ForgotPassword, Login, Register, ResetPassword } from '../pages/auth'
-import { Dashboard, InboxPage, PrayerDetails, ProfilePage, ReportPage, Settings, StudentAnnouncements, StudentSchedule } from '../pages/student'
+import { AthkarPage, Dashboard, InboxPage, PrayerDetails, ProfilePage, ReportPage, Settings, StudentAnnouncements, StudentSchedule } from '../pages/student'
 import { LivePanel, ManagePrayers, WeeklyEditor } from '../pages/staff'
 import { AdminHome, AnalyticsPage, AnnouncementsAdmin, AuditPage, NotificationsAdmin, ReportsAdmin, ResidenceSettings, UsersPage } from '../pages/admin'
 import { CurrentPrayer, DisplayPage, QrAdmin } from '../pages/qr-display'
@@ -58,6 +58,7 @@ function AppFrame() {
           {staff ? (viewingAdmin ? adminNav : moderatorNav).map(([route, label]) => <NavLink key={route} end to={route}>{label}</NavLink>) :
             <>{studentNav.map(([route, label, Icon]) => <NavLink key={route} end to={route}><Icon size={19} />{label}</NavLink>)}
               <NavLink to="/app/announcements"><Megaphone size={19} /> الإعلانات</NavLink>
+              <NavLink to="/app/athkar"><BookOpen size={19} /> أذكار بعد الصلاة</NavLink>
               <NavLink to="/app/settings"><SettingsIcon size={19} /> الإعدادات</NavLink>
               <NavLink to="/app/help"><CircleHelp size={19} /> المساعدة</NavLink></>}
           {staff ? <Link to="/app"><House size={19} /> عودة إلى التطبيق</Link> :
@@ -94,6 +95,7 @@ export function AppRoutes() {
       <Route path="app"><Route index element={<Dashboard />} /><Route path="schedule" element={<StudentSchedule />} />
         <Route path="prayer/:id" element={<PrayerDetails />} /><Route path="current" element={<CurrentPrayer />} />
         <Route path="notifications" element={<InboxPage />} /><Route path="announcements" element={<StudentAnnouncements />} />
+        <Route path="athkar" element={<AthkarPage />} />
         <Route path="profile" element={<ProfilePage />} /><Route path="settings" element={<Settings theme={theme} onTheme={setTheme} />} />
         <Route path="help" element={<Help inApp />} /><Route path="report" element={<ReportPage />} /></Route>
       <Route element={<RequireStaff />}><Route path="moderator"><Route index element={<LivePanel />} />

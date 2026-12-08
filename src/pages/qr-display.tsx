@@ -5,6 +5,7 @@ import QRCode from 'qrcode'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAction, useClock, useResidenceQuery, useSchedule } from '../app/coordination'
 import { useMembership } from '../app/session'
+import { AthkarRotator } from '../components/athkar'
 import { Button, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
 import { rpc, supabase } from '../lib/backend'
 import { countdown, dateKey, dateLabel, dateTimeInput, localDateTime, moveDay, nextPrayer, prayerNames, prayers,
@@ -78,6 +79,7 @@ export function DisplayPage() {
   const query = useQuery({ queryKey: ['display', slug], queryFn: () => rpc<DisplayData | null>('jamaa_display', { residence_slug: slug }),
     enabled: !!supabase && !!slug, refetchInterval: 20_000 })
   const now = useClock(query.data?.now, query.dataUpdatedAt)
+  const done = query.data?.sessions.filter(s => s.state === 'COMPLETED' && now - Date.parse(s.at) < 45 * 60_000).at(-1)
   const next = query.data?.sessions.find(s => s.state === 'STARTED') ??
     query.data?.sessions.find(s => ['SCHEDULED', 'GATHERING'].includes(s.state))
   return <main className="display-page" data-theme="dark"><div className="wrap section stack">
@@ -87,6 +89,7 @@ export function DisplayPage() {
     {query.isLoading && <Loading />}
     {!query.isLoading && !query.data && <Empty>شاشة المصلى غير متاحة.</Empty>}
     {query.data && <>
+      {done && <AthkarRotator key={done.id} prayer={done.prayer} />}
       {next ? <article className="surface form-card display-next"><p>الصلاة القادمة أو الجارية</p><h2>صلاة {prayerNames[next.prayer]}</h2>
         <strong dir="ltr">{timeLabel(next.at)}</strong><p>{next.state === 'STARTED' ? stateNames.STARTED : countdown(next.at, now)}</p></article> :
         <Empty>لا توجد جماعة قادمة اليوم.</Empty>}

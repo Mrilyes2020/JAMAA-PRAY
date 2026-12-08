@@ -281,3 +281,5 @@ th { white-space: nowrap; }
   .print-banner { display: flex; align-items: center; gap: .8rem; margin-block-end: .8rem; font-size: 1.6rem; }
   .qr-card { color: #172a23; background: #fff; box-shadow: none; border-color: #ccc; }
 }
+
+.athkar-rotator { font-size: clamp(1.6rem, 4vw, 3rem); line-height: 1.8; text-align: center; }

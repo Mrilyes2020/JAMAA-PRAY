@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { ArrowLeft, Bell, CalendarDays, CalendarPlus, Clock3, Footprints, LockKeyhole, MapPin, UsersRound } from 'lucide-react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { useAction, useClock, useOnline, useResidenceQuery, useSchedule } from '../app/coordination'
 import { useMembership, useProfile, useSession } from '../app/session'
+import { AthkarList } from '../components/athkar'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
 import { supabase, type Announcement, type Inbox } from '../lib/backend'
 import { downloadIcs, toIcs } from '../lib/calendar'
@@ -61,6 +62,7 @@ export function PrayerCard({ prayer, rules, now, hero = false, controls = false 
       {prayer.adhan && <div><span>وقت الأذان</span><b dir="ltr">{timeLabel(prayer.adhan)}</b></div>}
       {['SCHEDULED', 'GATHERING'].includes(prayer.state) && <span className="countdown">{countdown(prayer.at, now)}</span>}
     </div>
+    {prayer.state === 'COMPLETED' && <Link to={'/app/athkar?prayer=' + prayer.prayer}>أذكار بعد الصلاة</Link>}
     {prayer.state === 'CANCELLED' && <p>تم إلغاء الجماعة المبرمجة في المصلى لهذه الصلاة.{prayer.reason && ' ' + prayer.reason}</p>}
     {prayer.state === 'EXPIRED' && <p>مرّت مهلة التنسيق دون تأكيد إقامة الجماعة.</p>}
     {['SCHEDULED', 'GATHERING'].includes(prayer.state) && now >= Date.parse(prayer.at) &&
@@ -150,6 +152,13 @@ export function PrayerDetails() {
       <CalendarPlus size={18} /> إضافة إلى التقويم
     </Button></div>}
     <p className="subtle">الأعداد مبنية على تأكيدات الطلاب. يمكنك الذهاب إلى المصلى حتى لو لم تؤكد حضورك.</p></div>
+}
+export function AthkarPage() {
+  const [params] = useSearchParams()
+  const prayer = params.get('prayer') ?? undefined
+  return <div className="stack"><Heading title="أذكار بعد الصلاة" />
+    <AthkarList key={prayer} prayer={prayer} />
+  </div>
 }
 export function InboxPage() {
   const query = useResidenceQuery<Inbox>('jamaa_inbox')
