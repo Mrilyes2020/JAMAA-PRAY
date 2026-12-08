@@ -1,9 +1,15 @@
 export const timezone = 'Africa/Algiers'
 export const prayers = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as const
-export type Prayer = typeof prayers[number]
+export type DailyPrayer = typeof prayers[number]
+export const extraPrayers = ['taraweeh', 'qiyam'] as const
+export const allPrayers = [...prayers, ...extraPrayers] as const
+export type Prayer = typeof allPrayers[number]
 export const prayerNames: Record<Prayer, string> = {
   fajr: 'الفجر', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء',
+  taraweeh: 'التراويح', qiyam: 'القيام',
 }
+export const isFriday = (day: string) => new Date(day + 'T12:00:00Z').getUTCDay() === 5
+export const prayerLabel = (prayer: Prayer, day: string) => prayer === 'dhuhr' && isFriday(day) ? 'الجمعة' : prayerNames[prayer]
 export const stateNames = {
   DRAFT: 'مسودة', SCHEDULED: 'مبرمجة', GATHERING: 'جاري التجمع', STARTED: 'بدأت صلاة الجماعة',
   COMPLETED: 'انتهت صلاة الجماعة', CANCELLED: 'الجماعة المبرمجة ملغاة', EXPIRED: 'لم يتم تأكيد إقامة الجماعة',
@@ -63,12 +69,12 @@ export function countdown(at: string, now: number) {
   if (minutes >= 60) return 'بقي ' + Math.floor(minutes / 60) + ' س و' + minutes % 60 + ' د'
   return 'بقي ' + minutes + ' دقيقة'
 }
-export function makeWeek(day: string): WeekEntry[] {
-  return Array.from({ length: 7 }, (_, index) => prayers.map(prayer => ({ day: moveDay(day, index), prayer, time: '', adhan: '' }))).flat()
+export function makeWeek(day: string, extras = false): WeekEntry[] {
+  return Array.from({ length: 7 }, (_, index) => (extras ? allPrayers : prayers).map(prayer => ({ day: moveDay(day, index), prayer, time: '', adhan: '' }))).flat()
 }
-export function weekFromSessions(day: string, rows: PrayerSession[], offset = 0): WeekEntry[] {
+export function weekFromSessions(day: string, rows: PrayerSession[], offset = 0, extras = false): WeekEntry[] {
   const byDay = new Map(rows.map(s => [moveDay(s.prayer_date, offset) + s.prayer, s]))
-  return makeWeek(day).map(entry => {
+  return makeWeek(day, extras).map(entry => {
     const session = byDay.get(entry.day + entry.prayer)
     return session && session.state !== 'CANCELLED' ?
       { ...entry, time: timeInput(session.at), adhan: session.adhan ? timeInput(session.adhan) : '' } : entry

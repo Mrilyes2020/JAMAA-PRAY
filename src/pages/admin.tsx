@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAction, useResidenceQuery } from '../app/coordination'
 import { useMembership } from '../app/session'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
-import { roles, type Announcement, type Role } from '../lib/backend'
+import { roles, type Announcement, type Role, type ResidenceConfig } from '../lib/backend'
 import { dateKey, dateLabel, dateTimeInput, firstOfWeek, localDateTime, moveDay, timeLabel } from '../lib/prayers'
 import { Field } from './auth'
 import { LivePanel } from './staff'
@@ -126,8 +126,6 @@ export function AnnouncementsAdmin() {
       <p className="preserve-space">{a.content}</p><Button variant="outline" onClick={() => { edit(a); setSaved(false) }}>تعديل</Button></article>)}
   </div>
 }
-type ResidenceConfig = { name: string; room: string; timezone: string; registration: boolean; invitation_required: boolean; display_enabled: boolean;
-  way_before: number; arrival_before: number; way_timeout: number; presence_timeout: number; grace: number; retention: number; gathering_threshold: number }
 const numberFields: [keyof ResidenceConfig, string, number, number][] = [
   ['way_before', 'فتح حالة في الطريق (دقيقة قبل الموعد)', 1, 120],
   ['arrival_before', 'فتح تأكيد الوصول (دقيقة قبل الموعد)', 1, 180],
