@@ -15,6 +15,7 @@ export type ResidenceConfig = { name: string; room: string; timezone: string; re
   latitude: number | null; longitude: number | null
   iqama_offsets: Record<DailyPrayer, number>; adhan_adjust: Record<DailyPrayer, number>
 }
+export type Duty = { session_id: string; duty: 'imam' | 'muezzin'; user_id: string; full_name: string }
 export type Announcement = {
   id: string; title: string; content: string; category: string; status: string; pinned: boolean; urgent: boolean;
   notify: boolean; starts_at: string; ends_at: string | null;

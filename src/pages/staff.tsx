@@ -5,8 +5,8 @@ import { useAction, useClock, useOnline, useResidenceQuery, useSchedule } from '
 import { useMembership } from '../app/session'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
 import { fillWeek } from '../lib/adhan'
-import { rpc, type ResidenceConfig } from '../lib/backend'
-import { dateKey, dateLabel, firstOfWeek, makeWeek, moveDay, nextPrayer, prayerNames, prayers, timeInput, timeLabel,
+import { rpc, type Duty, type ResidenceConfig } from '../lib/backend'
+import { dateKey, dateLabel, firstOfWeek, makeWeek, moveDay, nextPrayer, prayerLabel, prayerNames, prayers, timeInput, timeLabel,
   weekFromSessions, type PrayerSession, type Rules, type Schedule, type WeekEntry } from '../lib/prayers'
 import { Field } from './auth'
 import { PrayerCard, PrayerStatus } from './student'
@@ -69,7 +69,10 @@ export function SessionControls({ prayer, now, rules, admin }: { prayer: PrayerS
 export function LivePanel({ admin = false, overview = false }: { admin?: boolean; overview?: boolean }) {
   const local = useClock()
   const day = dateKey(local)
-  const query = useSchedule(moveDay(day, -1), moveDay(day, 6))
+  const from = moveDay(day, -1)
+  const to = moveDay(day, 6)
+  const query = useSchedule(from, to)
+  const duties = useResidenceQuery<Duty[]>('jamaa_duties', { from_day: from, to_day: to })
   const now = useClock(query.data?.now, query.dataUpdatedAt)
   if (query.isPending) return <Loading />
   if (!query.data) return <Failure error={query.error} retry={() => void query.refetch()} />
@@ -79,10 +82,45 @@ export function LivePanel({ admin = false, overview = false }: { admin?: boolean
   return <div className="stack">
     {!overview && <Heading title="إدارة الجماعة المباشرة" sub="أكد بدء الجماعة عند بدايتها، ثم أغلق الجلسة عند انتهائها." />}
     {query.isError && <Failure error={query.error} retry={() => void query.refetch()} />}
-    {selected ? <><PrayerCard prayer={selected} rules={query.data.rules} now={now} hero />
+    {selected ? <><PrayerCard prayer={selected} rules={query.data.rules} now={now} hero duties={duties.data} />
       <div className="surface form-card"><SessionControls key={selected.id} prayer={selected} now={now} rules={query.data.rules} admin={admin} /></div>
       {next && next.id !== selected.id && <p>الجماعة القادمة: صلاة {prayerNames[next.prayer]} · {timeLabel(next.at)}</p>}</> :
       <Empty>لا توجد صلاة مبرمجة في الفترة المعروضة.</Empty>}
+  </div>
+}
+const dutyFields = [['imam', 'الإمام'], ['muezzin', 'المؤذن']] as const
+
+export function DutiesPage() {
+  const local = useClock()
+  const from = dateKey(local)
+  const to = moveDay(from, 6)
+  const schedule = useSchedule(from, to)
+  const duties = useResidenceQuery<Duty[]>('jamaa_duties', { from_day: from, to_day: to })
+  const candidates = useResidenceQuery<{ id: string; full_name: string }[]>('jamaa_duty_candidates')
+  const assign = useAction('jamaa_duty_assign')
+  const now = useClock(schedule.data?.now, schedule.dataUpdatedAt)
+  const online = useOnline()
+  const pending = [schedule, duties, candidates].some(query => query.isPending)
+  const failure = [schedule, duties, candidates].find(query => query.isError)
+  const sessions = schedule.data?.sessions.filter(s => ['SCHEDULED', 'GATHERING'].includes(s.state) && Date.parse(s.at) > now) ?? []
+  return <div className="stack"><Heading title="الإمامة والأذان" sub="تعيين الإمام والمؤذن للصلوات القادمة خلال سبعة أيام." />
+    {pending && <Loading />}
+    {failure && <Failure error={failure.error} retry={() => void failure.refetch()} />}
+    <Feedback error={assign.error} success={assign.isSuccess ? 'تم تحديث التكليف.' : undefined} />
+    {!pending && !failure && (sessions.length ? sessions.map(prayer => <article key={prayer.id} className="surface form-card">
+      <div><h2>صلاة {prayerLabel(prayer.prayer, prayer.prayer_date)}</h2>
+        <p>{dateLabel(prayer.prayer_date)} · {timeLabel(prayer.at)}</p></div>
+      <div className="two-columns">{dutyFields.map(([duty, label]) => {
+        const current = duties.data?.find(item => item.session_id === prayer.id && item.duty === duty)
+        return <Field key={duty} label={label}><select value={current?.user_id ?? ''} disabled={!online || assign.isPending}
+          onChange={e => assign.mutate({ s: prayer.id, duty, member: e.target.value || null })}>
+          <option value="">— بدون تكليف —</option>
+          {current && !candidates.data?.some(candidate => candidate.id === current.user_id) &&
+            <option value={current.user_id} disabled>{current.full_name}</option>}
+          {candidates.data?.map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.full_name}</option>)}
+        </select></Field>
+      })}</div>
+    </article>) : <Empty>لا توجد صلوات قادمة للتكليف في هذه الفترة.</Empty>)}
   </div>
 }
 export function ManagePrayers() {

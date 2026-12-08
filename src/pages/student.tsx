@@ -5,7 +5,7 @@ import { useAction, useClock, useOnline, useResidenceQuery, useSchedule } from '
 import { useMembership, useProfile, useSession } from '../app/session'
 import { AthkarList } from '../components/athkar'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
-import { supabase, type Announcement, type Inbox } from '../lib/backend'
+import { supabase, type Announcement, type Duty, type Inbox } from '../lib/backend'
 import { downloadIcs, toIcs } from '../lib/calendar'
 import { attendanceNames, availableActions, countdown, dateKey, dateLabel, firstOfWeek, isLive, moveDay, nextPrayer,
   opensAt, prayerNames, prayers, stateNames, timeLabel, type PrayerSession, type Rules } from '../lib/prayers'
@@ -49,9 +49,11 @@ function AttendanceActions({ prayer, rules, now, quick = false }: { prayer: Pray
       'تم إخبار الموجودين بأنك في الطريق. قد تبدأ الجماعة في موعدها المحدد.' : 'تم تحديث حالتك.') : undefined} />
   </>
 }
-export function PrayerCard({ prayer, rules, now, hero = false, controls = false }: {
-  prayer: PrayerSession; rules: Rules; now: number; hero?: boolean; controls?: boolean;
+export function PrayerCard({ prayer, rules, now, hero = false, controls = false, duties = [] }: {
+  prayer: PrayerSession; rules: Rules; now: number; hero?: boolean; controls?: boolean; duties?: Duty[];
 }) {
+  const userId = useSession()?.user.id
+  const assigned = duties.filter(duty => duty.session_id === prayer.id)
   return <article className={hero ? 'surface prayer-hero' : 'surface prayer-card'}>
     <div className="prayer-head"><div>
       {hero && <p className="card-kicker"><Clock3 size={18} /> الصلاة القادمة أو الجارية</p>}
@@ -62,6 +64,11 @@ export function PrayerCard({ prayer, rules, now, hero = false, controls = false 
       {prayer.adhan && <div><span>وقت الأذان</span><b dir="ltr">{timeLabel(prayer.adhan)}</b></div>}
       {['SCHEDULED', 'GATHERING'].includes(prayer.state) && <span className="countdown">{countdown(prayer.at, now)}</span>}
     </div>
+    {assigned.length > 0 && <p className="subtle">{assigned.map(duty =>
+      (duty.duty === 'imam' ? 'الإمام: ' : 'المؤذن: ') + duty.full_name).join(' · ')}</p>}
+    {assigned.filter(duty => duty.user_id === userId).map(duty => <p key={duty.duty} className="my-status">
+      أنت مكلّف ب{duty.duty === 'imam' ? 'الإمامة' : 'الأذان'} في هذه الصلاة
+    </p>)}
     {prayer.state === 'COMPLETED' && <Link to={'/app/athkar?prayer=' + prayer.prayer}>أذكار بعد الصلاة</Link>}
     {prayer.state === 'CANCELLED' && <p>تم إلغاء الجماعة المبرمجة في المصلى لهذه الصلاة.{prayer.reason && ' ' + prayer.reason}</p>}
     {prayer.state === 'EXPIRED' && <p>مرّت مهلة التنسيق دون تأكيد إقامة الجماعة.</p>}
@@ -96,7 +103,10 @@ function DayList({ day, rows, now, rules }: { day: string; rows: PrayerSession[]
 export function Dashboard() {
   const nowLocal = useClock()
   const day = dateKey(nowLocal)
-  const schedule = useSchedule(moveDay(day, -1), moveDay(day, 7))
+  const from = moveDay(day, -1)
+  const to = moveDay(day, 7)
+  const schedule = useSchedule(from, to)
+  const duties = useResidenceQuery<Duty[]>('jamaa_duties', { from_day: from, to_day: to })
   const announcements = useResidenceQuery<Announcement[]>('jamaa_announcements')
   const { room } = useMembership()
   const now = useClock(schedule.data?.now, schedule.dataUpdatedAt)
@@ -106,7 +116,7 @@ export function Dashboard() {
   return <div className="stack">
     <Heading title="السلام عليكم ورحمة الله وبركاته" sub={room} />
     {schedule.isError && <Failure error={schedule.error} retry={() => void schedule.refetch()} />}
-    {next ? <PrayerCard prayer={next} rules={schedule.data.rules} now={now} hero controls /> :
+    {next ? <PrayerCard prayer={next} rules={schedule.data.rules} now={now} hero controls duties={duties.data} /> :
       <Empty>{schedule.data.sessions.length ? 'لا توجد صلاة قادمة في الأيام المعروضة.' : 'لم يتم نشر برنامج الصلوات بعد.'}</Empty>}
     {announcements.data?.length ? <AnnouncementList list={announcements.data.slice(0, 1)} /> : null}
     <Heading title="صلوات اليوم" sub={dateLabel(day)}
@@ -138,15 +148,18 @@ export function StudentSchedule() {
 }
 export function PrayerDetails() {
   const { id } = useParams()
-  const { room } = useMembership()
   const query = useResidenceQuery<{ prayer: PrayerSession; rules: Rules; now: string } | null>('jamaa_prayer', { s: id })
   const now = useClock(query.data?.now, query.dataUpdatedAt)
   if (query.isPending) return <Loading />
   if (query.isError) return <Failure error={query.error} retry={() => void query.refetch()} />
   if (!query.data?.prayer) return <Empty>هذه الصلاة غير متاحة.</Empty>
-  const { prayer, rules } = query.data
+  return <PrayerDetailsContent prayer={query.data.prayer} rules={query.data.rules} now={now} />
+}
+function PrayerDetailsContent({ prayer, rules, now }: { prayer: PrayerSession; rules: Rules; now: number }) {
+  const { room } = useMembership()
+  const duties = useResidenceQuery<Duty[]>('jamaa_duties', { from_day: prayer.prayer_date, to_day: prayer.prayer_date })
   return <div className="stack"><Heading title="تفاصيل الصلاة" action={<Link className={buttonClass('outline')} to="/app/schedule">المواقيت</Link>} />
-    <PrayerCard prayer={prayer} rules={rules} now={now} controls />
+    <PrayerCard prayer={prayer} rules={rules} now={now} controls duties={duties.data} />
     {isLive(prayer) && <div className="actions"><Button variant="outline"
       onClick={() => downloadIcs('jamaa-' + prayer.prayer_date + '-' + prayer.prayer + '.ics', toIcs([prayer], room))}>
       <CalendarPlus size={18} /> إضافة إلى التقويم

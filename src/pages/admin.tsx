@@ -199,6 +199,7 @@ type Audit = { id: string; action: string; resource_id: string | null; details: 
 const auditLabels: Record<string, string> = { gather: 'وضع حالة التجمع', start: 'بدء الجماعة', complete: 'إنهاء الجماعة', correct: 'تصحيح الحالة',
   cancel: 'إلغاء الجماعة', restore: 'إعادة برمجة الجماعة', change: 'تعديل الموعد', close_booking: 'إغلاق التأكيد', open_booking: 'إعادة فتح التأكيد',
   week_published: 'نشر البرنامج', week_saved: 'حفظ مسودة', settings_updated: 'حفظ الإعدادات', report_resolved: 'إغلاق البلاغ',
+  duty_assigned: 'تعيين الإمامة/الأذان',
   announcement_saved: 'حفظ الإعلان', invite_created: 'إصدار دعوة', invite_revoked: 'إبطال دعوة', assisted_recovery: 'إصدار رمز استرجاع',
   promote: 'تعيين مشرف', demote: 'إلغاء صلاحية المشرف', suspend: 'إيقاف حساب', reactivate: 'إعادة تفعيل حساب' }
 function AuditList({ items }: { items: Audit[] }) {

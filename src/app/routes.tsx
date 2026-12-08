@@ -4,7 +4,7 @@ import { Link, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-
 import { Brand, Help, Landing, NotFound, Privacy, PublicFrame } from '../pages/public'
 import { ForgotPassword, Login, Register, ResetPassword } from '../pages/auth'
 import { AthkarPage, Dashboard, InboxPage, PrayerDetails, ProfilePage, ReportPage, Settings, StudentAnnouncements, StudentSchedule } from '../pages/student'
-import { LivePanel, ManagePrayers, WeeklyEditor } from '../pages/staff'
+import { DutiesPage, LivePanel, ManagePrayers, WeeklyEditor } from '../pages/staff'
 import { AdminHome, AnalyticsPage, AnnouncementsAdmin, AuditPage, NotificationsAdmin, ReportsAdmin, ResidenceSettings, UsersPage } from '../pages/admin'
 import { CurrentPrayer, DisplayPage, QrAdmin } from '../pages/qr-display'
 import { useOnline, useRealtime, useResidenceQuery } from './coordination'
@@ -16,11 +16,11 @@ const studentNav = [
 ] as const
 const adminNav = [
   ['/admin', 'نظرة عامة'], ['/admin/schedule', 'البرنامج الأسبوعي'], ['/admin/prayers', 'إدارة الصلوات'], ['/admin/live', 'الجماعة المباشرة'],
-  ['/admin/users', 'حسابات الإقامة'], ['/admin/moderators', 'المشرفون'], ['/admin/announcements', 'الإعلانات'],
+  ['/admin/duties', 'الإمامة والأذان'], ['/admin/users', 'حسابات الإقامة'], ['/admin/moderators', 'المشرفون'], ['/admin/announcements', 'الإعلانات'],
   ['/admin/notifications', 'الإشعارات'], ['/admin/reports', 'البلاغات'], ['/admin/analytics', 'الإحصاءات'],
   ['/admin/qr', 'الرموز والدعوات'], ['/admin/settings', 'إعدادات الإقامة'], ['/admin/audit', 'السجل الإداري'],
 ] as const
-const moderatorNav = [['/moderator', 'لوحة الإشراف'], ['/moderator/live', 'الجماعة المباشرة']] as const
+const moderatorNav = [['/moderator', 'لوحة الإشراف'], ['/moderator/live', 'الجماعة المباشرة'], ['/moderator/duties', 'الإمامة والأذان']] as const
 function ScrollNavigation() {
   const { pathname, hash } = useLocation()
   useEffect(() => {
@@ -99,10 +99,10 @@ export function AppRoutes() {
         <Route path="profile" element={<ProfilePage />} /><Route path="settings" element={<Settings theme={theme} onTheme={setTheme} />} />
         <Route path="help" element={<Help inApp />} /><Route path="report" element={<ReportPage />} /></Route>
       <Route element={<RequireStaff />}><Route path="moderator"><Route index element={<LivePanel />} />
-        <Route path="live" element={<LivePanel />} /></Route></Route>
+        <Route path="live" element={<LivePanel />} /><Route path="duties" element={<DutiesPage />} /></Route></Route>
       <Route element={<RequireStaff admin />}><Route path="admin"><Route index element={<AdminHome />} />
         <Route path="schedule" element={<WeeklyEditor />} /><Route path="prayers" element={<ManagePrayers />} />
-        <Route path="live" element={<LivePanel admin />} /><Route path="users" element={<UsersPage />} />
+        <Route path="live" element={<LivePanel admin />} /><Route path="duties" element={<DutiesPage />} /><Route path="users" element={<UsersPage />} />
         <Route path="moderators" element={<UsersPage moderators />} /><Route path="announcements" element={<AnnouncementsAdmin />} />
         <Route path="notifications" element={<NotificationsAdmin />} /><Route path="reports" element={<ReportsAdmin />} />
         <Route path="analytics" element={<AnalyticsPage />} /><Route path="qr" element={<QrAdmin />} />
