@@ -6,7 +6,7 @@ import { useMembership } from '../app/session'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
 import { fillWeek } from '../lib/adhan'
 import { rpc, type Duty, type ResidenceConfig } from '../lib/backend'
-import { dateKey, dateLabel, firstOfWeek, makeWeek, moveDay, nextPrayer, prayerLabel, prayerNames, prayers, timeInput, timeLabel,
+import { allPrayers, dateKey, dateLabel, extraPrayers, firstOfWeek, makeWeek, moveDay, nextPrayer, prayerLabel, prayerNames, prayers, timeInput, timeLabel,
   weekFromSessions, type PrayerSession, type Rules, type Schedule, type WeekEntry } from '../lib/prayers'
 import { Field } from './auth'
 import { PrayerCard, PrayerStatus } from './student'
@@ -47,7 +47,7 @@ export function SessionControls({ prayer, now, rules, admin }: { prayer: PrayerS
       {labels[action]}</Button>)}</div>
     <Feedback error={mutation.error} success={mutation.isSuccess ? 'تم تحديث حالة الصلاة.' : undefined} />
     <Dialog open={!!selected} onOpenChange={open => { if (!open && !mutation.isPending) select(undefined) }}
-      title={selected === 'cancel' ? 'هل تريد إلغاء الجماعة المبرمجة لصلاة ' + prayerNames[prayer.prayer] + '؟' : selected ? labels[selected] : ''}
+      title={selected === 'cancel' ? 'هل تريد إلغاء الجماعة المبرمجة لصلاة ' + prayerLabel(prayer.prayer, prayer.prayer_date) + '؟' : selected ? labels[selected] : ''}
       description={selected === 'change' ? 'إذا تغيّر الموعد، يُبلّغ المعنيون حسب تفضيلاتهم ويؤكدون الحضور من جديد.' :
         selected === 'correct' ? 'يُحفظ سبب التصحيح في سجل الإدارة.' : 'سيظهر التحديث للطلاب في الإقامة.'}>
       <form className="stack" onSubmit={e => {
@@ -84,7 +84,7 @@ export function LivePanel({ admin = false, overview = false }: { admin?: boolean
     {query.isError && <Failure error={query.error} retry={() => void query.refetch()} />}
     {selected ? <><PrayerCard prayer={selected} rules={query.data.rules} now={now} hero duties={duties.data} />
       <div className="surface form-card"><SessionControls key={selected.id} prayer={selected} now={now} rules={query.data.rules} admin={admin} /></div>
-      {next && next.id !== selected.id && <p>الجماعة القادمة: صلاة {prayerNames[next.prayer]} · {timeLabel(next.at)}</p>}</> :
+      {next && next.id !== selected.id && <p>الجماعة القادمة: صلاة {prayerLabel(next.prayer, next.prayer_date)} · {timeLabel(next.at)}</p>}</> :
       <Empty>لا توجد صلاة مبرمجة في الفترة المعروضة.</Empty>}
   </div>
 }
@@ -133,13 +133,15 @@ export function ManagePrayers() {
       <Button variant="outline" onClick={() => setWeek(moveDay(week, 7))}>التالي</Button></div>
     {query.isPending && <Loading />}{query.isError && <Failure error={query.error} retry={() => void query.refetch()} />}
     {query.data && (query.data.sessions.length ? query.data.sessions.map(s => <article className="surface form-card" key={s.id}>
-      <div className="prayer-head"><div><h2>صلاة {prayerNames[s.prayer]}</h2><p>{dateLabel(s.prayer_date)} · {timeLabel(s.at)}</p></div>
+      <div className="prayer-head"><div><h2>صلاة {prayerLabel(s.prayer, s.prayer_date)}</h2><p>{dateLabel(s.prayer_date)} · {timeLabel(s.at)}</p></div>
         <PrayerStatus prayer={s} now={now} /></div><SessionControls prayer={s} now={now} rules={query.data!.rules} admin />
     </article>) : <Empty>لا توجد صلوات منشورة في هذه الفترة.</Empty>)}
   </div>
 }
 function WeekEditor({ week, initial, initialRevision, reload }: { week: string; initial: PrayerSession[]; initialRevision: number | null; reload: () => void }) {
-  const [entries, setEntries] = useState(() => weekFromSessions(week, initial))
+  const [extras, setExtras] = useState(() => initial.some(s => extraPrayers.some(p => p === s.prayer)))
+  const [entries, setEntries] = useState(() => weekFromSessions(week, initial, 0, extras))
+  const order = extras ? allPrayers : prayers
   const [revision, setRevision] = useState(initialRevision)
   const [copy, setCopy] = useState(week)
   const [adjust, setAdjust] = useState(0)
@@ -165,6 +167,16 @@ function WeekEditor({ week, initial, initialRevision, reload }: { week: string; 
   function change(index: number, field: 'time' | 'adhan', value: string) {
     setEntries(rows => rows.map((entry, i) => i === index ? { ...entry, [field]: value } : entry))
   }
+  function toggleExtras(enabled: boolean) {
+    setExtras(enabled)
+    if (enabled) {
+      setEntries(rows => makeWeek(week, true).map(entry =>
+        rows.find(row => row.day === entry.day && row.prayer === entry.prayer) ?? entry))
+    } else {
+      setEntries(rows => rows.filter(row => prayers.some(p => p === row.prayer)))
+      if (extraPrayers.some(p => p === bulkPrayer)) setBulkPrayer('all')
+    }
+  }
   function bulkShift() {
     const shift = (time: string) => {
       if (!time) return ''
@@ -183,7 +195,7 @@ function WeekEditor({ week, initial, initialRevision, reload }: { week: string; 
     try {
       const data = await rpc<Schedule>('jamaa_schedule', { r: residence_id, from_day: moveDay(week, -7), to_day: moveDay(week, -1), drafts: true })
       if (!data.sessions.length) throw new Error('INVALID_SCHEDULE')
-      setEntries(weekFromSessions(week, data.sessions, 7))
+      setEntries(weekFromSessions(week, data.sessions, 7, extras))
     } catch (e) { setCopyError(e) } finally { setCopyBusy(false) }
   }
   function save(publish: boolean) {
@@ -193,9 +205,9 @@ function WeekEditor({ week, initial, initialRevision, reload }: { week: string; 
   }
   function timeFields(item: WeekEntry, index: number) {
     return <div className="schedule-fields"><Field label="الإقامة">
-      <input aria-label={'إقامة ' + prayerNames[item.prayer] + ' ' + dateLabel(item.day)}
+      <input aria-label={'إقامة ' + prayerLabel(item.prayer, item.day) + ' ' + dateLabel(item.day)}
         type="time" value={item.time} onChange={e => change(index, 'time', e.target.value)} /></Field>
-      <Field label="الأذان"><input aria-label={'أذان ' + prayerNames[item.prayer] + ' ' + dateLabel(item.day)}
+      <Field label="الأذان"><input aria-label={'أذان ' + prayerLabel(item.prayer, item.day) + ' ' + dateLabel(item.day)}
         type="time" value={item.adhan} onChange={e => change(index, 'adhan', e.target.value)} /></Field></div>
   }
   return <>
@@ -207,24 +219,26 @@ function WeekEditor({ week, initial, initialRevision, reload }: { week: string; 
       }))}>نسخ إلى كل الأيام</Button>
       <Button variant="outline" disabled={!hasLocation || copyBusy} onClick={fillCalculated}>ملء الأسبوع من المواقيت المحسوبة</Button>
       <Button variant="outline" disabled={copyBusy} onClick={() => void copyPrevious()}>نسخ الأسبوع السابق</Button>
-      <Button variant="outline" onClick={() => { setEntries(makeWeek(week)); setCopyError(undefined) }}>مسح الخانات</Button></div>
+      <Button variant="outline" onClick={() => { setEntries(makeWeek(week, extras)); setCopyError(undefined) }}>مسح الخانات</Button></div>
       {config && !hasLocation && <p className="subtle"><Link to="/admin/settings">أضف إحداثيات المصلى</Link></p>}
       {settings.isError && <Feedback error={settings.error} />}
       <p className="subtle">راجع المواقيت المحسوبة مع رزنامة وزارة الشؤون الدينية قبل النشر.</p>
       <div className="actions">
         <Field label="تغيير جماعي"><select value={bulkPrayer} onChange={e => setBulkPrayer(e.target.value)}><option value="all">كل الصلوات</option>
-          {prayers.map(p => <option key={p} value={p}>{prayerNames[p]}</option>)}</select></Field>
+          {order.map(p => <option key={p} value={p}>{prayerNames[p]}</option>)}</select></Field>
         <Field label="الدقائق (+ أو −)"><input type="number" min={-180} max={180} value={adjust} onChange={e => setAdjust(Number(e.target.value))} /></Field>
         <Button variant="outline" disabled={!adjust || Math.abs(adjust) > 180} onClick={bulkShift}>تطبيق التغيير</Button></div>
+      <label className="check"><input type="checkbox" checked={extras} disabled={copyBusy} onChange={e => toggleExtras(e.target.checked)} />
+        برنامج رمضان: إظهار التراويح والقيام</label>
       <Feedback error={copyError} />
     </div>
-    <div className="toolbar"><p className="subtle">اترك وقت الإقامة فارغًا للصلاة غير المبرمجة، مثل الظهر يوم الجمعة عند الحاجة.</p>
+    <div className="toolbar"><p className="subtle">اترك وقت الإقامة فارغًا للصلاة غير المبرمجة. الظهر يوم الجمعة يظهر للطلاب باسم صلاة الجمعة.</p>
       <Button variant="outline" onClick={() => setView(view === 'grid' ? 'table' : 'grid')}>{view === 'grid' ? 'عرض الجدول' : 'عرض الأيام'}</Button></div>
     {view === 'grid' ? dates.map(day => <section className="surface form-card" key={day}><h2>{dateLabel(day)}</h2><div className="schedule-grid">
-      {entries.map((entry, i) => entry.day === day && <div className="schedule-cell" key={entry.prayer}><h3>{prayerNames[entry.prayer]}</h3>{timeFields(entry, i)}</div>)}
+      {entries.map((entry, i) => entry.day === day && <div className="schedule-cell" key={entry.prayer}><h3>{prayerLabel(entry.prayer, entry.day)}</h3>{timeFields(entry, i)}</div>)}
     </div></section>) :
       <div className="surface table-scroll" tabIndex={0} aria-label="جدول المواقيت"><table><thead><tr><th>اليوم</th>
-        {prayers.map(p => <th key={p}>{prayerNames[p]}</th>)}</tr></thead><tbody>{dates.map(day => <tr key={day}>
+        {order.map(p => <th key={p}>{prayerNames[p]}</th>)}</tr></thead><tbody>{dates.map(day => <tr key={day}>
           <th>{dateLabel(day)}</th>{entries.map((entry, i) => entry.day === day && <td key={entry.prayer}>{timeFields(entry, i)}</td>)}</tr>)}</tbody></table></div>}
     {!valid && <p className="feedback fail">وقت الأذان يلزم أن يسبق موعد الإقامة أو يساويه.</p>}
     <div className="actions"><Button variant="outline" onClick={() => save(false)} disabled={!valid || action.isPending}>حفظ المسودة</Button>
@@ -235,7 +249,7 @@ function WeekEditor({ week, initial, initialRevision, reload }: { week: string; 
     <Dialog title="معاينة البرنامج الأسبوعي" description={filled.length + ' صلاة مبرمجة. سيظهر البرنامج للطلاب بعد النشر.'}
       open={preview} onOpenChange={setPreview}>
       <div className="preview-list">{dates.map(day => <div key={day}><b>{dateLabel(day)}</b><p>{filled.filter(e => e.day === day)
-        .map(e => prayerNames[e.prayer] + ' ' + e.time + (e.adhan ? ' (الأذان ' + e.adhan + ')' : '')).join(' · ') || 'غير مبرمج'}</p></div>)}</div>
+        .map(e => prayerLabel(e.prayer, e.day) + ' ' + e.time + (e.adhan ? ' (الأذان ' + e.adhan + ')' : '')).join(' · ') || 'غير مبرمج'}</p></div>)}</div>
       <div className="actions"><Button disabled={action.isPending || !valid} onClick={() => save(true)}>نشر البرنامج</Button>
         <Button variant="outline" onClick={() => setPreview(false)}>رجوع</Button></div><Feedback error={action.error} />
     </Dialog>

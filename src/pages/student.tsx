@@ -7,8 +7,8 @@ import { AthkarList } from '../components/athkar'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
 import { supabase, type Announcement, type Duty, type Inbox } from '../lib/backend'
 import { downloadIcs, toIcs } from '../lib/calendar'
-import { attendanceNames, availableActions, countdown, dateKey, dateLabel, firstOfWeek, isLive, moveDay, nextPrayer,
-  opensAt, prayerNames, prayers, stateNames, timeLabel, type PrayerSession, type Rules } from '../lib/prayers'
+import { allPrayers, attendanceNames, availableActions, countdown, dateKey, dateLabel, extraPrayers, firstOfWeek, isLive, moveDay, nextPrayer,
+  opensAt, prayerLabel, prayerNames, prayers, stateNames, timeLabel, type Prayer, type PrayerSession, type Rules } from '../lib/prayers'
 import { Field, PasswordField } from './auth'
 import { PushPreferences, stopDevicePush } from '../features/notifications/push'
 
@@ -57,7 +57,7 @@ export function PrayerCard({ prayer, rules, now, hero = false, controls = false,
   return <article className={hero ? 'surface prayer-hero' : 'surface prayer-card'}>
     <div className="prayer-head"><div>
       {hero && <p className="card-kicker"><Clock3 size={18} /> الصلاة القادمة أو الجارية</p>}
-      <h2>صلاة {prayerNames[prayer.prayer]}</h2><p>{dateLabel(prayer.prayer_date)}</p></div>
+      <h2>صلاة {prayerLabel(prayer.prayer, prayer.prayer_date)}</h2><p>{dateLabel(prayer.prayer_date)}</p></div>
       <PrayerStatus prayer={prayer} now={now} />
     </div>
     <div className="prayer-time"><div><span>موعد إقامة الصلاة</span><strong dir="ltr">{timeLabel(prayer.at)}</strong></div>
@@ -89,10 +89,11 @@ export function AnnouncementList({ list }: { list: Announcement[] }) {
   </article>)}</div> : <Empty>لا توجد إعلانات منشورة حاليًا.</Empty>
 }
 function DayList({ day, rows, now, rules }: { day: string; rows: PrayerSession[]; now: number; rules: Rules }) {
-  return <div className="surface day-list">{prayers.map(name => {
+  const order = [...prayers, ...extraPrayers.filter(p => rows.some(row => row.prayer === p && row.prayer_date === day))]
+  return <div className="surface day-list">{order.map(name => {
     const prayer = rows.find(row => row.prayer === name && row.prayer_date === day)
     return <div className="prayer-row" key={name}>
-      <div><h3>{prayer ? <Link to={'/app/prayer/' + prayer.id}>صلاة {prayerNames[name]}</Link> : 'صلاة ' + prayerNames[name]}</h3>
+      <div><h3>{prayer ? <Link to={'/app/prayer/' + prayer.id}>صلاة {prayerLabel(name, day)}</Link> : 'صلاة ' + prayerLabel(name, day)}</h3>
         {prayer ? <PrayerStatus prayer={prayer} now={now} /> : <small>غير مبرمجة</small>}</div>
       {prayer && <div className="prayer-row-end"><strong dir="ltr">{timeLabel(prayer.at)}</strong>
         {isLive(prayer) && <small>{prayer.counts.intending} ينوون الحضور</small>}
@@ -269,7 +270,7 @@ export function ProfilePage() {
   </div>
 }
 
-type Preferences = { reminders: typeof prayers[number][]; openings: boolean; gathering: boolean; changes: boolean; announcements: boolean }
+type Preferences = { reminders: Prayer[]; openings: boolean; gathering: boolean; changes: boolean; announcements: boolean }
 const toggles = { openings: 'فتح تأكيد الحضور', gathering: 'بدء التجمع', changes: 'تعديل الموعد والإلغاء', announcements: 'إعلانات الإدارة' } as const
 function PreferencesForm({ initial }: { initial: Preferences }) {
   const [data, setData] = useState(initial)
@@ -277,7 +278,7 @@ function PreferencesForm({ initial }: { initial: Preferences }) {
   return <form className="surface form-card" onSubmit={e => { e.preventDefault(); save.mutate({ options: data }) }}>
     <h2>تفضيلات الإشعارات</h2>
     <fieldset><legend>التذكير قبل موعد الإقامة بـ15 دقيقة</legend><div className="actions">
-      {prayers.map(p => <label key={p} className="check"><input type="checkbox" checked={data.reminders.includes(p)}
+      {allPrayers.map(p => <label key={p} className="check"><input type="checkbox" checked={data.reminders.includes(p)}
         onChange={() => setData(v => ({ ...v, reminders: v.reminders.includes(p) ? v.reminders.filter(q => p !== q) : [...v.reminders, p] }))} />
         {prayerNames[p]}</label>)}</div></fieldset>
     {Object.entries(toggles).map(([key, label]) => {
