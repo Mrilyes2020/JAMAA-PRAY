@@ -174,6 +174,55 @@ export function AthkarPage() {
     <AthkarList key={prayer} prayer={prayer} />
   </div>
 }
+type HistoryEntry = { prayer: Prayer; prayer_date: string }
+export function HistoryPage() {
+  const [week, setWeek] = useState(() => firstOfWeek(dateKey()))
+  const [confirm, setConfirm] = useState(false)
+  const end = moveDay(week, 6)
+  const history = useResidenceQuery<HistoryEntry[]>('jamaa_my_history', { from_day: week, to_day: end })
+  const clear = useAction('jamaa_my_history_clear')
+  const online = useOnline()
+  const records = history.data ?? []
+  const days = Array.from({ length: 7 }, (_, i) => moveDay(week, i))
+  const columns = [...prayers, ...extraPrayers.filter(p => records.some(record => record.prayer === p))]
+  return <div className="stack">
+    <Heading title="سجلي في المصلى" sub="يظهر لك وحدك. لا تراه الإدارة ولا الطلاب." />
+    <div className="toolbar">
+      <Button variant="outline" onClick={() => setWeek(moveDay(week, -7))}>الأسبوع السابق</Button>
+      <strong>{dateLabel(week)} – {dateLabel(end)}</strong>
+      <Button variant="outline" onClick={() => setWeek(moveDay(week, 7))}>الأسبوع التالي</Button>
+    </div>
+    <Field label="اختيار تاريخ بداية العرض"><input type="date" value={week}
+      onChange={e => { if (e.target.value) setWeek(e.target.value) }} /></Field>
+    {history.isPending && <Loading />}
+    {history.isError && <Failure error={history.error} retry={() => void history.refetch()} />}
+    {history.data && <>
+      <p>حضرت {records.length} صلاة في المصلى هذا الأسبوع</p>
+      <div className="surface table-scroll" tabIndex={0} aria-label="سجل الحضور الأسبوعي"><table>
+        <thead><tr><th scope="col">اليوم</th>
+          {columns.map(p => <th scope="col" key={p}>{p === 'dhuhr' ? 'الظهر / الجمعة' : prayerNames[p]}</th>)}
+        </tr></thead>
+        <tbody>{days.map(day => <tr key={day}><th scope="row">{dateLabel(day)}</th>
+          {columns.map(p => {
+            const present = records.some(record => record.prayer === p && record.prayer_date === day)
+            return <td key={p} aria-label={prayerLabel(p, day) + (present ? '، حضرت' : '، بلا تسجيل')}>{present ? '✓' : '—'}</td>
+          })}
+        </tr>)}</tbody>
+      </table></div>
+    </>}
+    <div className="actions"><Button variant="danger" disabled={!online} onClick={() => { clear.reset(); setConfirm(true) }}>مسح سجلي</Button></div>
+    <Feedback success={clear.isSuccess ? 'تم مسح سجلك.' : undefined} />
+    <Dialog open={confirm} onOpenChange={open => { if (!clear.isPending) setConfirm(open) }}
+      title="هل تريد مسح سجلك؟" description="سيُحذف سجلك الشخصي في هذه الإقامة لجميع الأسابيع.">
+      <div className="actions">
+        <Button variant="danger" disabled={!online || clear.isPending}
+          onClick={() => clear.mutate({}, { onSuccess: () => setConfirm(false) })}>تأكيد المسح</Button>
+        <Button variant="outline" disabled={clear.isPending} onClick={() => setConfirm(false)}>رجوع</Button>
+      </div>
+      <Feedback error={clear.error} />
+    </Dialog>
+  </div>
+}
 export function InboxPage() {
   const query = useResidenceQuery<Inbox>('jamaa_inbox')
   const mark = useAction<Inbox>('jamaa_inbox')
