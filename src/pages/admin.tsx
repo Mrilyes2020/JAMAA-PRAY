@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useAction, useResidenceQuery } from '../app/coordination'
+import { useAction, useOnline, useResidenceQuery } from '../app/coordination'
 import { useMembership } from '../app/session'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
-import { roles, type Announcement, type Role, type ResidenceConfig } from '../lib/backend'
+import { roles, type Announcement, type Lesson, type Role, type ResidenceConfig } from '../lib/backend'
 import { dailyPrayers } from '../lib/adhan'
-import { dateKey, dateLabel, dateTimeInput, firstOfWeek, localDateTime, moveDay, prayerNames, timeLabel } from '../lib/prayers'
+import { allPrayers, dateKey, dateLabel, dateTimeInput, firstOfWeek, localDateTime, moveDay, prayerNames, timeLabel } from '../lib/prayers'
 import { Field } from './auth'
 import { LivePanel } from './staff'
 
@@ -127,6 +127,72 @@ export function AnnouncementsAdmin() {
       <p className="preserve-space">{a.content}</p><Button variant="outline" onClick={() => { edit(a); setSaved(false) }}>تعديل</Button></article>)}
   </div>
 }
+function LessonForm({ initial, done }: { initial?: Lesson; done: (saved?: boolean) => void }) {
+  const save = useAction<string>('jamaa_lesson_save')
+  const online = useOnline()
+  return <form className="surface form-card" onSubmit={e => {
+    e.preventDefault()
+    const fields = new FormData(e.currentTarget)
+    save.mutate({ entry: initial?.id ?? null, data: {
+      title: fields.get('title'), teacher: fields.get('teacher'), description: fields.get('description'),
+      after_prayer: fields.get('after_prayer'), starts_at: localDateTime(String(fields.get('starts_at') || '')),
+      notify: fields.has('notify'),
+    } }, { onSuccess: () => done(true) })
+  }}>
+    <h2>{initial ? 'تعديل الحلقة' : 'حلقة جديدة'}</h2>
+    <Field label="العنوان"><input name="title" required minLength={2} maxLength={100} defaultValue={initial?.title} /></Field>
+    <Field label="المدرّس (اختياري)"><input name="teacher" maxLength={100} defaultValue={initial?.teacher ?? ''} /></Field>
+    <Field label="الوصف (اختياري)"><textarea name="description" maxLength={1000} defaultValue={initial?.description ?? ''} /></Field>
+    <div className="two-columns">
+      <Field label="بعد صلاة (اختياري)"><select name="after_prayer" defaultValue={initial?.after_prayer ?? ''}>
+        <option value="">—</option>{allPrayers.map(p => <option key={p} value={p}>{prayerNames[p]}</option>)}
+      </select></Field>
+      <Field label="الموعد (بتوقيت الجزائر)"><input name="starts_at" type="datetime-local" required
+        defaultValue={initial ? dateTimeInput(initial.starts_at) : undefined} /></Field>
+    </div>
+    {!initial && <label className="check"><input name="notify" type="checkbox" /> إرسال إشعار للطلبة</label>}
+    <div className="actions"><Button type="submit" disabled={!online || save.isPending}>حفظ الحلقة</Button>
+      <Button variant="outline" disabled={save.isPending} onClick={() => done()}>رجوع</Button></div>
+    <Feedback error={save.error} />
+  </form>
+}
+export function LessonsAdmin() {
+  const [editing, edit] = useState<Lesson | 'new'>()
+  const [target, setTarget] = useState<Lesson>()
+  const [saved, setSaved] = useState(false)
+  const query = useResidenceQuery<Lesson[]>('jamaa_lessons', { manage: true })
+  const cancel = useAction('jamaa_lesson_cancel')
+  const online = useOnline()
+  return <div className="stack"><Heading title="إدارة الحلقات والدروس"
+    action={<Button disabled={!!editing || !!target} onClick={() => { edit('new'); setSaved(false); cancel.reset() }}>حلقة جديدة</Button>} />
+    {editing && <LessonForm key={editing === 'new' ? 'new' : editing.id} initial={editing === 'new' ? undefined : editing}
+      done={success => { edit(undefined); setSaved(!!success) }} />}
+    <Feedback success={saved ? 'تم حفظ الحلقة.' : cancel.isSuccess ? 'تم إلغاء الحلقة.' : undefined} />
+    {query.isPending && <Loading />}
+    {query.isError && <Failure error={query.error} retry={() => void query.refetch()} />}
+    {query.data?.length === 0 && <Empty>لا توجد حلقات محفوظة.</Empty>}
+    {query.data?.map(lesson => <article key={lesson.id} className="surface form-card">
+      <div className="prayer-head"><div><h2>{lesson.title}</h2>
+        <p>{dateLabel(lesson.starts_at)} · {timeLabel(lesson.starts_at)} · {lesson.count} ينوون الحضور</p></div>
+        {lesson.cancelled && <span className="status state-cancelled">ملغاة</span>}</div>
+      {!lesson.cancelled && <div className="actions">
+        <Button variant="outline" disabled={!!editing} onClick={() => { edit(lesson); setSaved(false); cancel.reset() }}>تعديل</Button>
+        <Button variant="danger" disabled={!online || !!editing || cancel.isPending}
+          onClick={() => { setTarget(lesson); setSaved(false); cancel.reset() }}>إلغاء الحلقة</Button>
+      </div>}
+    </article>)}
+    <Dialog open={!!target} onOpenChange={open => { if (!open && !cancel.isPending) setTarget(undefined) }}
+      title="هل تريد إلغاء الحلقة؟" description={target?.title ?? ''}>
+      <div className="actions">
+        <Button variant="danger" disabled={!online || cancel.isPending || !target} onClick={() => {
+          if (target) cancel.mutate({ l: target.id }, { onSuccess: () => setTarget(undefined) })
+        }}>تأكيد الإلغاء</Button>
+        <Button variant="outline" disabled={cancel.isPending} onClick={() => setTarget(undefined)}>رجوع</Button>
+      </div>
+      <Feedback error={cancel.error} />
+    </Dialog>
+  </div>
+}
 const numberFields: [keyof ResidenceConfig, string, number, number][] = [
   ['way_before', 'فتح حالة في الطريق (دقيقة قبل الموعد)', 1, 120],
   ['arrival_before', 'فتح تأكيد الوصول (دقيقة قبل الموعد)', 1, 180],
@@ -199,7 +265,7 @@ type Audit = { id: string; action: string; resource_id: string | null; details: 
 const auditLabels: Record<string, string> = { gather: 'وضع حالة التجمع', start: 'بدء الجماعة', complete: 'إنهاء الجماعة', correct: 'تصحيح الحالة',
   cancel: 'إلغاء الجماعة', restore: 'إعادة برمجة الجماعة', change: 'تعديل الموعد', close_booking: 'إغلاق التأكيد', open_booking: 'إعادة فتح التأكيد',
   week_published: 'نشر البرنامج', week_saved: 'حفظ مسودة', settings_updated: 'حفظ الإعدادات', report_resolved: 'إغلاق البلاغ',
-  duty_assigned: 'تعيين الإمامة/الأذان',
+  duty_assigned: 'تعيين الإمامة/الأذان', lesson_saved: 'حفظ حلقة', lesson_cancelled: 'إلغاء حلقة',
   announcement_saved: 'حفظ الإعلان', invite_created: 'إصدار دعوة', invite_revoked: 'إبطال دعوة', assisted_recovery: 'إصدار رمز استرجاع',
   promote: 'تعيين مشرف', demote: 'إلغاء صلاحية المشرف', suspend: 'إيقاف حساب', reactivate: 'إعادة تفعيل حساب' }
 function AuditList({ items }: { items: Audit[] }) {

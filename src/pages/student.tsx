@@ -5,7 +5,7 @@ import { useAction, useClock, useOnline, useResidenceQuery, useSchedule } from '
 import { useMembership, useProfile, useSession } from '../app/session'
 import { AthkarList } from '../components/athkar'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
-import { supabase, type Announcement, type Duty, type Inbox } from '../lib/backend'
+import { supabase, type Announcement, type Duty, type Inbox, type Lesson } from '../lib/backend'
 import { downloadIcs, toIcs } from '../lib/calendar'
 import { allPrayers, attendanceNames, availableActions, countdown, dateKey, dateLabel, extraPrayers, firstOfWeek, isLive, moveDay, nextPrayer,
   opensAt, prayerLabel, prayerNames, prayers, stateNames, timeLabel, type Prayer, type PrayerSession, type Rules } from '../lib/prayers'
@@ -221,6 +221,31 @@ export function HistoryPage() {
       </div>
       <Feedback error={clear.error} />
     </Dialog>
+  </div>
+}
+export function LessonsPage() {
+  const query = useResidenceQuery<Lesson[]>('jamaa_lessons')
+  const intend = useAction('jamaa_lesson_intend')
+  const now = useClock()
+  const online = useOnline()
+  return <div className="stack"><Heading title="الحلقات والدروس" />
+    {query.isPending && <Loading />}
+    {query.isError && <Failure error={query.error} retry={() => void query.refetch()} />}
+    {query.data?.length === 0 && <Empty>لا توجد حلقات أو دروس في الفترة المعروضة.</Empty>}
+    <Feedback error={intend.error} success={intend.isSuccess ? 'تم تحديث نية الحضور.' : undefined} />
+    {query.data?.map(lesson => <article key={lesson.id} className="surface form-card">
+      <div className="prayer-head"><div><h2>{lesson.title}</h2>{lesson.teacher && <p>{lesson.teacher}</p>}</div>
+        {lesson.cancelled && <span className="status state-cancelled">ملغاة</span>}</div>
+      <p>{dateLabel(lesson.starts_at)} · {timeLabel(lesson.starts_at)}
+        {lesson.after_prayer && ' · بعد صلاة ' + prayerLabel(lesson.after_prayer, dateKey(Date.parse(lesson.starts_at)))}</p>
+      {lesson.description && <p className="preserve-space">{lesson.description}</p>}
+      <p>{lesson.count} ينوون الحضور</p>
+      <div className="actions"><Button variant={lesson.mine ? 'outline' : 'solid'}
+        disabled={lesson.cancelled || Date.parse(lesson.starts_at) <= now || !online || intend.isPending}
+        onClick={() => intend.mutate({ l: lesson.id, going: !lesson.mine })}>
+        {lesson.mine ? 'إلغاء نيتي' : 'سأحضر إن شاء الله'}
+      </Button></div>
+    </article>)}
   </div>
 }
 export function InboxPage() {

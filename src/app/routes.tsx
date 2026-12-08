@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Bell, BookOpen, CalendarDays, CircleHelp, History, House, Menu, Megaphone, Settings as SettingsIcon, ShieldCheck, UserRound, X } from 'lucide-react'
+import { Bell, BookOpen, CalendarDays, CircleHelp, GraduationCap, History, House, Menu, Megaphone, Settings as SettingsIcon, ShieldCheck, UserRound, X } from 'lucide-react'
 import { Link, NavLink, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Brand, Help, Landing, NotFound, Privacy, PublicFrame } from '../pages/public'
 import { ForgotPassword, Login, Register, ResetPassword } from '../pages/auth'
-import { AthkarPage, Dashboard, HistoryPage, InboxPage, PrayerDetails, ProfilePage, ReportPage, Settings, StudentAnnouncements, StudentSchedule } from '../pages/student'
+import { AthkarPage, Dashboard, HistoryPage, InboxPage, LessonsPage, PrayerDetails, ProfilePage, ReportPage, Settings, StudentAnnouncements, StudentSchedule } from '../pages/student'
 import { DutiesPage, LivePanel, ManagePrayers, WeeklyEditor } from '../pages/staff'
-import { AdminHome, AnalyticsPage, AnnouncementsAdmin, AuditPage, NotificationsAdmin, ReportsAdmin, ResidenceSettings, UsersPage } from '../pages/admin'
+import { AdminHome, AnalyticsPage, AnnouncementsAdmin, AuditPage, LessonsAdmin, NotificationsAdmin, ReportsAdmin, ResidenceSettings, UsersPage } from '../pages/admin'
 import { CurrentPrayer, DisplayPage, QrAdmin } from '../pages/qr-display'
 import { useOnline, useRealtime, useResidenceQuery } from './coordination'
 import { Protected, RequireStaff, useMembership } from './session'
@@ -16,7 +16,7 @@ const studentNav = [
 ] as const
 const adminNav = [
   ['/admin', 'نظرة عامة'], ['/admin/schedule', 'البرنامج الأسبوعي'], ['/admin/prayers', 'إدارة الصلوات'], ['/admin/live', 'الجماعة المباشرة'],
-  ['/admin/duties', 'الإمامة والأذان'], ['/admin/users', 'حسابات الإقامة'], ['/admin/moderators', 'المشرفون'], ['/admin/announcements', 'الإعلانات'],
+  ['/admin/duties', 'الإمامة والأذان'], ['/admin/users', 'حسابات الإقامة'], ['/admin/moderators', 'المشرفون'], ['/admin/announcements', 'الإعلانات'], ['/admin/lessons', 'الحلقات والدروس'],
   ['/admin/notifications', 'الإشعارات'], ['/admin/reports', 'البلاغات'], ['/admin/analytics', 'الإحصاءات'],
   ['/admin/qr', 'الرموز والدعوات'], ['/admin/settings', 'إعدادات الإقامة'], ['/admin/audit', 'السجل الإداري'],
 ] as const
@@ -60,6 +60,7 @@ function AppFrame() {
               <NavLink to="/app/announcements"><Megaphone size={19} /> الإعلانات</NavLink>
               <NavLink to="/app/athkar"><BookOpen size={19} /> أذكار بعد الصلاة</NavLink>
               <NavLink to="/app/history"><History size={19} /> سجلي</NavLink>
+              <NavLink to="/app/lessons"><GraduationCap size={19} /> الحلقات والدروس</NavLink>
               <NavLink to="/app/settings"><SettingsIcon size={19} /> الإعدادات</NavLink>
               <NavLink to="/app/help"><CircleHelp size={19} /> المساعدة</NavLink></>}
           {staff ? <Link to="/app"><House size={19} /> عودة إلى التطبيق</Link> :
@@ -98,6 +99,7 @@ export function AppRoutes() {
         <Route path="notifications" element={<InboxPage />} /><Route path="announcements" element={<StudentAnnouncements />} />
         <Route path="athkar" element={<AthkarPage />} />
         <Route path="history" element={<HistoryPage />} />
+        <Route path="lessons" element={<LessonsPage />} />
         <Route path="profile" element={<ProfilePage />} /><Route path="settings" element={<Settings theme={theme} onTheme={setTheme} />} />
         <Route path="help" element={<Help inApp />} /><Route path="report" element={<ReportPage />} /></Route>
       <Route element={<RequireStaff />}><Route path="moderator"><Route index element={<LivePanel />} />
@@ -106,6 +108,7 @@ export function AppRoutes() {
         <Route path="schedule" element={<WeeklyEditor />} /><Route path="prayers" element={<ManagePrayers />} />
         <Route path="live" element={<LivePanel admin />} /><Route path="duties" element={<DutiesPage />} /><Route path="users" element={<UsersPage />} />
         <Route path="moderators" element={<UsersPage moderators />} /><Route path="announcements" element={<AnnouncementsAdmin />} />
+        <Route path="lessons" element={<LessonsAdmin />} />
         <Route path="notifications" element={<NotificationsAdmin />} /><Route path="reports" element={<ReportsAdmin />} />
         <Route path="analytics" element={<AnalyticsPage />} /><Route path="qr" element={<QrAdmin />} />
         <Route path="settings" element={<ResidenceSettings />} /><Route path="audit" element={<AuditPage />} />
