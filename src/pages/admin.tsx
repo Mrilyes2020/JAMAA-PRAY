@@ -4,7 +4,8 @@ import { useAction, useResidenceQuery } from '../app/coordination'
 import { useMembership } from '../app/session'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
 import { roles, type Announcement, type Role, type ResidenceConfig } from '../lib/backend'
-import { dateKey, dateLabel, dateTimeInput, firstOfWeek, localDateTime, moveDay, timeLabel } from '../lib/prayers'
+import { dailyPrayers } from '../lib/adhan'
+import { dateKey, dateLabel, dateTimeInput, firstOfWeek, localDateTime, moveDay, prayerNames, timeLabel } from '../lib/prayers'
 import { Field } from './auth'
 import { LivePanel } from './staff'
 
@@ -141,7 +142,10 @@ function ResidenceForm({ config }: { config: ResidenceConfig }) {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
     save.mutate({ data: { ...Object.fromEntries(data.entries()), registration: data.has('registration'),
-      invitation_required: data.has('invitation_required'), display_enabled: data.has('display_enabled') } })
+      invitation_required: data.has('invitation_required'), display_enabled: data.has('display_enabled'),
+      iqama_offsets: Object.fromEntries(dailyPrayers.map(p => [p, Number(data.get('iqama_' + p))])),
+      adhan_adjust: Object.fromEntries(dailyPrayers.map(p => [p, Number(data.get('adjust_' + p))])),
+    } })
   }}>
     <div className="two-columns"><Field label="اسم الإقامة"><input name="name" required minLength={2} maxLength={120} defaultValue={config.name} /></Field>
       <Field label="اسم المصلى"><input name="room" required minLength={2} maxLength={120} defaultValue={config.room} /></Field>
@@ -152,6 +156,19 @@ function ResidenceForm({ config }: { config: ResidenceConfig }) {
     <label className="check"><input type="checkbox" name="registration" defaultChecked={config.registration} /> السماح بالتسجيل</label>
     <label className="check"><input type="checkbox" name="invitation_required" defaultChecked={config.invitation_required} /> طلب رمز الانضمام</label>
     <label className="check"><input type="checkbox" name="display_enabled" defaultChecked={config.display_enabled} /> تفعيل شاشة المصلى العامة</label>
+    <h2>حساب المواقيت</h2>
+    <div className="two-columns">
+      <Field label="خط العرض"><input name="latitude" type="number" min={-90} max={90} step="0.00001" defaultValue={config.latitude ?? ''} /></Field>
+      <Field label="خط الطول"><input name="longitude" type="number" min={-180} max={180} step="0.00001" defaultValue={config.longitude ?? ''} /></Field>
+    </div>
+    <p className="subtle">يمكن نسخ الإحداثيات من خرائط Google بالنقر المطوّل على موقع المصلى.</p>
+    <div className="table-scroll" tabIndex={0} aria-label="فوارق الأذان والإقامة"><table>
+      <thead><tr><th scope="col">الصلاة</th><th scope="col">الإقامة بعد الأذان (دقيقة)</th><th scope="col">تعديل الأذان (دقيقة ±)</th></tr></thead>
+      <tbody>{dailyPrayers.map(p => <tr key={p}><th scope="row">{prayerNames[p]}</th>
+        <td><input name={'iqama_' + p} aria-label={'فارق الإقامة لصلاة ' + prayerNames[p]} type="number" required min={0} max={90} defaultValue={config.iqama_offsets[p]} /></td>
+        <td><input name={'adjust_' + p} aria-label={'تعديل أذان صلاة ' + prayerNames[p]} type="number" required min={-30} max={30} defaultValue={config.adhan_adjust[p]} /></td>
+      </tr>)}</tbody>
+    </table></div>
     <Button type="submit" disabled={save.isPending}>حفظ الإعدادات</Button><Feedback error={save.error} success={save.isSuccess ? 'تم حفظ الإعدادات.' : undefined} />
   </form>
 }

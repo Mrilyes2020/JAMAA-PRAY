@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useAction, useClock, useOnline, useSchedule } from '../app/coordination'
+import { useAction, useClock, useOnline, useResidenceQuery, useSchedule } from '../app/coordination'
 import { useMembership } from '../app/session'
 import { Button, Dialog, Empty, Failure, Feedback, Heading, Loading, buttonClass } from '../components/ui'
-import { rpc } from '../lib/backend'
+import { fillWeek } from '../lib/adhan'
+import { rpc, type ResidenceConfig } from '../lib/backend'
 import { dateKey, dateLabel, firstOfWeek, makeWeek, moveDay, nextPrayer, prayerNames, prayers, timeInput, timeLabel,
   weekFromSessions, type PrayerSession, type Rules, type Schedule, type WeekEntry } from '../lib/prayers'
 import { Field } from './auth'
@@ -110,6 +111,15 @@ function WeekEditor({ week, initial, initialRevision, reload }: { week: string; 
   const [copyError, setCopyError] = useState<unknown>()
   const [copyBusy, setCopyBusy] = useState(false)
   const action = useAction<number>('jamaa_week_save')
+  const settings = useResidenceQuery<ResidenceConfig>('jamaa_residence_settings')
+  const config = settings.data
+  const hasLocation = config?.latitude != null && config.longitude != null
+  function fillCalculated() {
+    if (!config || config.latitude == null || config.longitude == null) return
+    const { latitude, longitude, adhan_adjust, iqama_offsets } = config
+    setEntries(rows => fillWeek(rows, Number(latitude), Number(longitude), adhan_adjust, iqama_offsets))
+    setCopyError(undefined)
+  }
   const { residence_id } = useMembership()
   const dates = Array.from({ length: 7 }, (_, i) => moveDay(week, i))
   const filled = entries.filter(e => e.time)
@@ -157,8 +167,12 @@ function WeekEditor({ week, initial, initialRevision, reload }: { week: string; 
         const source = rows.find(row => row.day === copy && row.prayer === entry.prayer)!
         return { ...entry, time: source.time, adhan: source.adhan }
       }))}>نسخ إلى كل الأيام</Button>
+      <Button variant="outline" disabled={!hasLocation || copyBusy} onClick={fillCalculated}>ملء الأسبوع من المواقيت المحسوبة</Button>
       <Button variant="outline" disabled={copyBusy} onClick={() => void copyPrevious()}>نسخ الأسبوع السابق</Button>
       <Button variant="outline" onClick={() => { setEntries(makeWeek(week)); setCopyError(undefined) }}>مسح الخانات</Button></div>
+      {config && !hasLocation && <p className="subtle"><Link to="/admin/settings">أضف إحداثيات المصلى</Link></p>}
+      {settings.isError && <Feedback error={settings.error} />}
+      <p className="subtle">راجع المواقيت المحسوبة مع رزنامة وزارة الشؤون الدينية قبل النشر.</p>
       <div className="actions">
         <Field label="تغيير جماعي"><select value={bulkPrayer} onChange={e => setBulkPrayer(e.target.value)}><option value="all">كل الصلوات</option>
           {prayers.map(p => <option key={p} value={p}>{prayerNames[p]}</option>)}</select></Field>
